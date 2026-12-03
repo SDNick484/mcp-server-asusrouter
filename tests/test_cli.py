@@ -30,7 +30,7 @@ def test_version(capsys):
     assert __version__ in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", ["doctor", "sim"])
+@pytest.mark.parametrize("command", ["sim"])
 def test_unbuilt_subcommands_say_so_and_return_2(command, capsys):
     assert cli.main([command]) == 2
     err = capsys.readouterr().err

@@ -14,3 +14,4 @@
 - `scripts/smoke_stdio.py`: launches an installed server over stdio as an MCP client does and checks the first exchange.
 - CI: tests on Python 3.12, 3.13, and 3.14, a wheel smoke test on Linux, macOS, and Windows, an Alpine (musl) smoke test, and the `shared-drift` check; a release workflow for PyPI trusted publishing; Dependabot for pip and GitHub Actions.
 - Issue templates: a bug report and a hardware report.
+- Router client (`client.py`): allowlisted reads only, HTTPS pinned to the certificate's SHA-256 with no HTTP fallback (`tls.py`), one shared re-login when a session expires (JSON error or HTML login page), back-off from 30 s to 15 minutes, a permanent stop on refused credentials, captcha, or reset, lockout waits, at most 6 logins an hour, a fake router for tests (`sim/fake_router.py`), and `mcp-server-asusrouter doctor [--login]`, which prints the router's certificate fingerprint without sending credentials.
