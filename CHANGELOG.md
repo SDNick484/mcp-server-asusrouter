@@ -1,0 +1,16 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Scaffold: package `mcp-server-asusrouter` (module `asusrouter_mcp`), Python 3.12 to 3.14, MIT, with a placeholder `asusrouter_get_status` tool that answers `not_configured` and names the missing `ASUSROUTER_*` variables.
+- `config.load_config`: reads the `ASUSROUTER_*` variables and the shared `MCP_HTTP_*` ones, never raises, reports missing or malformed values by variable name only, normalises the TLS pin, and keeps the password out of `repr`.
+- Typed errors with stable codes (`not_configured`, `unreachable`, `tls_mismatch`, `credentials_refused`, `locked_out`, `captcha_required`, `reset_required`, `parse_failed`, `backing_off`, `not_allowed`).
+- The read allowlist (`allowlist.py`): permitted endpoints, `appGet.cgi` hook functions and nvram keys, the secret deny pattern, and `check_request` and `build_hook`, which refuse anything else before a socket is touched.
+- CLI: `serve` (default; stdio, or HTTP with `--http` or `--transport http`, bound to 127.0.0.1:8709 at `/asusrouter/mcp` by default), plus `doctor` and `sim`, which return 2 until they are built.
+- Guardrail tests: only `parse.py` may import the `asusrouter` library; no code in `src/` names a write endpoint or a never-ever action; tracked files carry no real LAN address.
+- Shared modules and tests synced from mcp-server-shared (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`, `feedback.py`, `deploy/alpine/commit.sh`) with `scripts/sync_shared.py` and `shared.lock`.
+- `scripts/smoke_stdio.py`: launches an installed server over stdio as an MCP client does and checks the first exchange.
+- CI: tests on Python 3.12, 3.13, and 3.14, a wheel smoke test on Linux, macOS, and Windows, an Alpine (musl) smoke test, and the `shared-drift` check; a release workflow for PyPI trusted publishing; Dependabot for pip and GitHub Actions.
+- Issue templates: a bug report and a hardware report.
