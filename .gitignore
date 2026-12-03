@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtualenvs
+.venv/
+venv/
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local config and raw router captures: never commit. Credentials live in an env file outside the repo,
+# and a raw capture holds the router's real MACs, names and addresses.
+.env
+*.env
+!deploy/alpine/env.example
+captures/
+
+# Worker scratch space (gate logs, PR descriptions, throwaway venvs)
+.queue/

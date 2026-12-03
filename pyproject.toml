@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=77"]  # 77: SPDX `license` strings (PEP 639)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-server-asusrouter"
+dynamic = ["version"]  # from asusrouter_mcp.__version__ (below)
+description = "Read-only MCP server for a stock ASUSWRT router and its AiMesh nodes (clients, topology, WAN, Wi-Fi, firmware)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nicholas E. Andrade" }]
+requires-python = ">=3.12"
+keywords = ["mcp", "mcp-server", "asus", "asuswrt", "aimesh", "router", "home-automation"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: AsyncIO",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    "mcp>=2.3,<3",
+    # Used only to parse the router's responses (src/asusrouter_mcp/parse.py is the one importer, a test
+    # enforces it). <1.22: parse.py calls the library's endpoint readers, so a new minor version has to pass
+    # the fixture suite before this bound moves.
+    "asusrouter>=1.21.3,<1.22",
+    "aiohttp>=3.10,<4",      # our own client (client.py), and the pinned-fingerprint TLS session (tls.py)
+    "typing_extensions>=4.7",
+    "pyjwt[crypto]>=2.10",   # verifying Cloudflare Access assertions (remote.py)
+    "uvicorn>=0.31",         # the HTTP transport (remote.py)
+]
+
+[project.urls]
+Homepage = "https://github.com/SDNick484/mcp-server-asusrouter"
+Issues = "https://github.com/SDNick484/mcp-server-asusrouter/issues"
+Changelog = "https://github.com/SDNick484/mcp-server-asusrouter/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "anyio>=4", "ruff>=0.6", "mypy>=1.11", "httpx2"]
+
+[project.scripts]
+mcp-server-asusrouter = "asusrouter_mcp.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "asusrouter_mcp.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+asusrouter_mcp = ["sim/fixtures/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.format]
+# Recent ruff also formats the Python blocks inside Markdown. The plan and spec in docs/ hold illustrative
+# snippets, not code to keep formatted.
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify
+select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+# PEP 695 generics (def f[T]): the files synced from mcp-server-shared (tasks.py) must stay valid on Python
+# 3.11, which the older siblings still support, and are never edited here.
+ignore = ["UP046", "UP047"]
+
+[tool.mypy]
+files = ["src"]
+strict = true
