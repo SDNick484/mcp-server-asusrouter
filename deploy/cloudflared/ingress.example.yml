@@ -1,0 +1,16 @@
+# Example cloudflared ingress rule for mcp-server-asusrouter, to merge into your tunnel's
+# config.yml (or the same rule added as a public hostname in the Zero Trust dashboard).
+#
+# Only the MCP path is routed, so nothing else on this server is reachable through the tunnel.
+# Protect the same hostname and path with a Cloudflare Access application, then set
+# MCP_PUBLIC_HOSTS, CF_ACCESS_TEAM_DOMAIN, and CF_ACCESS_AUD in /etc/mcp-server-asusrouter/env.
+#
+# If cloudflared runs in Docker rather than on the host running the server, 127.0.0.1 below is the
+# container itself: use the host's address, and bind the server there (MCP_HTTP_BIND). Keep
+# cloudflared in host network mode where you can.
+ingress:
+  - hostname: mcp.example.com
+    path: ^/asusrouter/mcp
+    service: http://127.0.0.1:8709
+  # Everything else on the tunnel is refused (cloudflared requires this final catch-all).
+  - service: http_status:404
