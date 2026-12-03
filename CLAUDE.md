@@ -92,7 +92,7 @@ PRs): `192.0.2.1`, `router.example.com`, `node-1`, `AA:BB:CC:00:00:01`, WAN `203
 real LAN address, MAC, hostname, host ID, serial, SSID, Tailscale name, tunnel ID, or credential. Raw router captures
 live outside the repo.
 
-Before every commit, grep the staged diff for the 192.168 private range and expect no output (also for the owner's LAN domain, from his
+Before every commit, grep the staged diff for the 192.168 private range and expect no output (also for the owner's LAN domain, from the owner's
 global rules, which must not be written into this repo):
 
 ```sh
