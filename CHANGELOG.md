@@ -4,6 +4,8 @@
 
 ### Added
 
+- CI `audit` job: pip-audit scans the runtime dependencies for known vulnerabilities on every push, PR, and weekly run.
+- `deploy/docker/`: an optional non-root container (`Dockerfile`, `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
 - Scaffold: package `mcp-server-asusrouter` (module `asusrouter_mcp`), Python 3.12 to 3.14, MIT, with a placeholder `asusrouter_get_status` tool that answers `not_configured` and names the missing `ASUSROUTER_*` variables.
 - `config.load_config`: reads the `ASUSROUTER_*` variables and the shared `MCP_HTTP_*` ones, never raises, reports missing or malformed values by variable name only, normalises the TLS pin, and keeps the password out of `repr`.
 - Typed errors with stable codes (`not_configured`, `unreachable`, `tls_mismatch`, `credentials_refused`, `locked_out`, `captcha_required`, `reset_required`, `parse_failed`, `backing_off`, `not_allowed`).
