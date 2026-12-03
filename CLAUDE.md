@@ -124,7 +124,8 @@ one-time PyPI setup.
 pip install -e ".[dev]"
 mcp-server-asusrouter                          # serve over stdio (the default)
 mcp-server-asusrouter serve --http             # HTTP on 127.0.0.1:8709/asusrouter/mcp
-mcp-server-asusrouter doctor | sim             # not implemented yet; return 2
+mcp-server-asusrouter doctor [--login]        # print the router's TLS fingerprint; --login also tests the credentials
+mcp-server-asusrouter sim                      # not implemented yet; returns 2
 python scripts/sync_shared.py --check [--latest]   # shared files vs mcp-server-shared
 python scripts/sync_shared.py --update             # take mcp-server-shared main
 python scripts/smoke_stdio.py --expect-version X --call asusrouter_get_status -- mcp-server-asusrouter

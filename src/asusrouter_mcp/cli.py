@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import os
 import sys
@@ -44,7 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser("serve", parents=[common], help="run the MCP server (stdio by default, or HTTP)")
     p_serve.add_argument("--transport", choices=["stdio", "http"], help="stdio (default) or http (same as --http)")
     remote.add_http_arguments(p_serve, default_port=DEFAULT_HTTP_PORT, default_path=DEFAULT_HTTP_PATH)
-    sub.add_parser("doctor", parents=[common], help="check config, TLS pin and login (not implemented yet)")
+    p_doctor = sub.add_parser(
+        "doctor", parents=[common], help="check the config and the TLS pin, and with --login the login (read-only)"
+    )
+    p_doctor.add_argument(
+        "--login", action="store_true", help="also log in with the configured credentials, then log out"
+    )
     sub.add_parser("sim", parents=[common], help="serve sanitised fixtures instead of a router (not implemented yet)")
     return parser
 
@@ -81,11 +87,19 @@ def _serve(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     return 0
 
 
+def _doctor(args: argparse.Namespace) -> int:
+    from .doctor import async_run_doctor
+
+    return asyncio.run(async_run_doctor(load_config(), check_login=args.login, out=sys.stdout))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(normalize(sys.argv[1:] if argv is None else argv))
     _setup_logging(args)
-    if args.cmd in ("doctor", "sim"):
+    if args.cmd == "doctor":
+        return _doctor(args)
+    if args.cmd == "sim":
         print(f"mcp-server-asusrouter {args.cmd}: not implemented yet", file=sys.stderr)
         return 2
     return _serve(args, parser)
