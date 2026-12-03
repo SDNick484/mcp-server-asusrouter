@@ -77,14 +77,17 @@ jobs:
 
   # A stock python:3.12-alpine container (musl, as the deployment target is), run by `docker run` steps.
   # Each step starts from the repo mounted read-only at /src. This one proves the wheel's dependencies
-  # install on musl and the server answers over stdio. The deploy files task adds its own steps below it:
-  # `sh deploy/alpine/install.sh` and `sh deploy/alpine/smoke-test.sh` (OpenRC service, simulator), run as
-  # `docker run --rm -v "$PWD:/src" -w /src python:3.12-alpine sh deploy/alpine/<script>`.
+  # install on musl and the server answers over stdio. The second step is the deployment itself, in a bare
+  # alpine:3 (what an LXC has): deploy/alpine/smoke-test.sh runs install.sh, re-runs it to check an upgrade keeps
+  # the env file, starts the OpenRC service, and makes an MCP exchange over HTTP. It talks to no router: with
+  # nothing configured the status tool answers not_configured. (SMOKE_ROUTER=sim switches it to the simulator
+  # once `sim` exists.)
   alpine:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shellcheck deploy/alpine/*.sh  # preinstalled on ubuntu-latest; .shellcheckrc there sets sh and the commit.sh source
       - name: Wheel on musl, first exchange over stdio, no router configured
         run: |
           version=$(python3 -c 'import re, pathlib; print(re.search(r"__version__ = \"(.+)\"", pathlib.Path("src/asusrouter_mcp/__init__.py").read_text())[1])')
@@ -94,6 +97,8 @@ jobs:
             /tmp/v/bin/pip install --quiet /tmp/src
             /tmp/v/bin/python /src/scripts/smoke_stdio.py --expect-version "$VERSION" --call asusrouter_get_status -- /tmp/v/bin/mcp-server-asusrouter
           '
+      - name: Install as an OpenRC service, upgrade, start, and MCP exchange over HTTP
+        run: docker run --rm -v "$PWD:/src:ro" alpine:3 sh /src/deploy/alpine/smoke-test.sh
 
   # The files shared with the sibling servers (shared.lock, scripts/sync_shared.py) must
   # match mcp-server-shared, the source of truth. On pushes and PRs: at the locked commit,

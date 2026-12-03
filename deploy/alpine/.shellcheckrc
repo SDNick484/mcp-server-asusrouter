@@ -1,0 +1,5 @@
+# Read by `shellcheck deploy/alpine/*.sh`: these are POSIX sh (busybox ash on Alpine), and install.sh
+# sources commit.sh, which is synced from mcp-server-shared and so cannot carry its own directives.
+shell=sh
+external-sources=true
+source-path=SCRIPTDIR
