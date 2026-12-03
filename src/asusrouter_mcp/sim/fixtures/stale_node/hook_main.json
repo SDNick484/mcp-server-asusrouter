@@ -1,0 +1,5 @@
+{
+"cpu_usage":{"cpu1_total": "287486923", "cpu1_usage": "61536755", "cpu2_total": "288328526", "cpu2_usage": "144231906", "cpu3_total": "287521796", "cpu3_usage": "61887826"},
+"memory_usage":{"mem_total": "1048576", "mem_free": "444520", "mem_used": "604056"},
+"netdev":{"INTERNET_rx": "0x20a9a7ee0d4", "INTERNET_tx": "0x2aa28198fa", "BRIDGE_rx": "0x704694c00", "BRIDGE_tx": "0x43d6cbde23", "WIRED_rx": "0x8ed3450f42", "WIRED_tx": "0x1e82c1bc6fa", "WIRELESS0_rx": "0x3a28a4b80", "WIRELESS0_tx": "0xe24118a60", "WIRELESS1_rx": "0x7dea7f8c0", "WIRELESS1_tx": "0x563dbbdae0", "WIRELESS2_rx": "0x436164180", "WIRELESS2_tx": "0x30f207ee40"}
+}
