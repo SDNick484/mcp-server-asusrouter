@@ -1,0 +1,92 @@
+"""Every router behaviour this server relies on that is not yet confirmed on hardware, and its status.
+
+Why a registry instead of comments: a comment saying "unverified" is easy to miss and never goes away. Here each
+claim has an id (``AR-nnn``) that the code and tests cite next to where they depend on it (``ASSUMPTION AR-001``),
+and ``HARDWARE_VALIDATION.md`` cites in the step that confirms it. ``tests/test_assumptions.py`` fails if they drift
+apart.
+
+The phase 0 spike (read-only, on a ZenWiFi BT8 router, firmware 3.0.0.6.102.58601, with one ZenWiFi BD5 node on
+ethernet backhaul, 3.0.0.6.102_58395) observed several of these once. One observation is not a verification: every
+claim stays ``simulator-only`` until the hardware pass records a result. To record one, change ``status`` to
+``hardware-verified`` (or ``hardware-contradicted``, saying what was seen in ``note``) and commit it.
+
+Confidence is about the claim, judged from its source:
+  high   - read directly in the router's own output, consistently, across both captures
+  medium - observed once, or read in the library's source, but may depend on model, firmware, or timing
+  low    - inferred; nothing observed confirms it
+"""
+
+from __future__ import annotations
+
+from .registry import Assumption, by_id
+from .registry import contradicted as _contradicted
+from .registry import unverified as _unverified
+
+ASSUMPTIONS: tuple[Assumption, ...] = (
+    Assumption(
+        "AR-001",
+        "re_path=16 with empty wireless parent fields (pap2g, pap5g, pap6g, papmlo) means the node uses ethernet "
+        "backhaul.",
+        "Phase 0 spike: the one BD5 node, wired to the router, showed re_path=16 and no parent fields while healthy. "
+        "The library does not decode re_path. Other re_path values have not been seen.",
+        "medium",
+    ),
+    Assumption(
+        "AR-002",
+        "A node the router reports offline while a port link is up on it, or clients are attached under it, is alive "
+        "with its management services down (stale), not powered off.",
+        "Phase 0 spike: observed once (the stale_node capture): online=0, re_path=0, blank port labels, LAN link up, "
+        "wireless clients still attached, and every TCP port on the node closed. A node reboot fixed it.",
+        "medium",
+    ),
+    Assumption(
+        "AR-003",
+        "wl{n}_nband gives a radio's true band: 2 = 2.4 GHz, 1 = 5 GHz, 4 = 6 GHz.",
+        "Phase 0 spike: the BT8 (interfaces ra0, rai0, rax0) reports 2, 1, 4 for its 2.4, 5, and 6 GHz radios while "
+        "the library labels them 2ghz, 5ghz, 5ghz2. The same values are the Broadcom convention.",
+        "medium",
+    ),
+    Assumption(
+        "AR-004",
+        "isGN identifies guest-network clients (empty on the main network, the guest slot otherwise); the "
+        "connection-key suffix (2G_1, 5G_2) does not.",
+        "Phase 0 captures: isGN is empty for every main-network client (sdn_type MAINFH) and 2 for the clients on "
+        "the slot 2 guest network (sdn_type LEGACY); it is never 1. The library reads the suffix as a guest index.",
+        "medium",
+    ),
+    Assumption(
+        "AR-005",
+        "An API session coexists with web UI and ASUS app sessions from any IP, in both directions: neither logs the "
+        "other out.",
+        "Phase 0 spike: one API session stayed valid for 15 minutes alongside a second API login, the web UI, and "
+        "the app (login and logout) from another IP.",
+        "medium",
+    ),
+    Assumption(
+        "AR-006",
+        "The router regenerates its HTTPS certificate on a firmware update, so the pinned fingerprint needs "
+        "refreshing after one.",
+        "Inferred from how stock ASUSWRT creates its self-signed certificate; not observed across an update.",
+        "low",
+    ),
+    Assumption(
+        "AR-007",
+        "A node's newfwver and detect_firmware.asp agree on whether an update is available.",
+        "Phase 0 captures: the router's newfwver is empty and webs_state_flag is 0 (no update) in both; the node's "
+        "newfwver names a newer build when it is online and is empty when it is stale. detect_firmware.asp has "
+        "no per-node field, so agreement for nodes is not yet shown.",
+        "low",
+    ),
+)
+
+BY_ID = by_id(ASSUMPTIONS)
+
+
+def unverified() -> list[Assumption]:
+    """Not yet checked on hardware: what the code relies on from the spike and the library alone."""
+    return _unverified(ASSUMPTIONS)
+
+
+def contradicted() -> list[Assumption]:
+    """Checked on hardware and found wrong; the code no longer relies on them."""
+    return _contradicted(ASSUMPTIONS)

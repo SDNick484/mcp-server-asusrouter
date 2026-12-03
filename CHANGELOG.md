@@ -15,3 +15,7 @@
 - CI: tests on Python 3.12, 3.13, and 3.14, a wheel smoke test on Linux, macOS, and Windows, an Alpine (musl) smoke test, and the `shared-drift` check; a release workflow for PyPI trusted publishing; Dependabot for pip and GitHub Actions.
 - Issue templates: a bug report and a hardware report.
 - Alpine deployment: `deploy/alpine/` (`install.sh` that never overwrites the env file or data, `run.sh`, a supervise-daemon OpenRC script, `env.example`, `smoke-test.sh`), a cloudflared ingress example, and CI steps that shellcheck them and install, upgrade, start, and query the service in a bare `alpine:3`.
+- Sanitised fixture sets `healthy` and `stale_node` (a ZenWiFi BT8 router with one BD5 node, healthy and stuck offline), made by `scripts/sanitise_capture.py`, which maps every MAC, address, name, SSID, alias, and hostname to a placeholder and refuses to write if anything original is left.
+- `parse.py`: the library's endpoint readers for onboarding, client records, port status, firmware state, devicemap, and `appGet.cgi` hooks, returning plain dicts with every secret-shaped key dropped and failures reported by endpoint only.
+- `derive.py`: band from `nband` and from connection keys, client name and its source, guest flag from `isGN`, backhaul from `re_path`, and node state (`online`, `stale`, `offline`) with its evidence.
+- `assumptions.py`: the registry of unconfirmed router behaviour, AR-001 to AR-007.

@@ -1,0 +1,25 @@
+﻿webs_state_update = '1';
+webs_state_error = '0';
+webs_state_info = '3006_102_58601-gbeaed27_514-g99923';
+webs_state_info_beta = '';
+webs_state_REQinfo = '3006_102_56199-gd950865_172-gbd161';
+webs_state_flag = '0';
+webs_state_upgrade = '';
+webs_state_level = '0';
+sig_state_flag = '0';
+sig_state_update = '0';
+sig_state_upgrade = '1';
+sig_state_error = '0';
+sig_ver = '1.167';
+if(cfg_sync_support){
+cfg_check = '9';
+cfg_upgrade = '';
+}
+if(pipefw_support || urlfw_support){
+hndwr_status = '';
+}
+if(rbkfw_support){
+_rollback_info = JSON.parse('');
+rbk_count = Object.keys(_rollback_info).length;
+}
+
