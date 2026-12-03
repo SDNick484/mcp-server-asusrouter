@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in mcp-server-asusrouter itself is wrong (a crash, a wrong reply, bad docs).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the question is whether a feature works on your router model or firmware, use the **Hardware report** template instead.
+
+        This server is read-only and never logs response bodies, passwords, or tokens. Before pasting, replace anything
+        that identifies your network (MAC addresses, LAN addresses, your WAN address, device names, SSIDs) with placeholders
+        such as `AA:BB:CC:00:00:01`, `192.0.2.10`, and `node-1`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The tool you called (or the command you ran), its arguments, and the reply or error.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`mcp-server-asusrouter --version`, or the commit if installed from git"
+    validations:
+      required: true
+  - type: input
+    id: router
+    attributes:
+      label: Router model and firmware
+      description: e.g. "ZenWiFi BT8, 3.0.0.6.102_58601". `asusrouter_get_status` reports it.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Where mcp-server-asusrouter runs
+      description: OS, Python version, and how it is run (stdio from Claude Desktop or Claude Code, uvx, the Alpine service, ...)
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`mcp-server-asusrouter doctor` output"
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Server log around the problem
+      description: For the Alpine service, /var/log/mcp-server-asusrouter/server.log.
+      render: text
