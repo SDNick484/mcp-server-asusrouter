@@ -14,3 +14,4 @@
 - `scripts/smoke_stdio.py`: launches an installed server over stdio as an MCP client does and checks the first exchange.
 - CI: tests on Python 3.12, 3.13, and 3.14, a wheel smoke test on Linux, macOS, and Windows, an Alpine (musl) smoke test, and the `shared-drift` check; a release workflow for PyPI trusted publishing; Dependabot for pip and GitHub Actions.
 - Issue templates: a bug report and a hardware report.
+- Alpine deployment: `deploy/alpine/` (`install.sh` that never overwrites the env file or data, `run.sh`, a supervise-daemon OpenRC script, `env.example`, `smoke-test.sh`), a cloudflared ingress example, and CI steps that shellcheck them and install, upgrade, start, and query the service in a bare `alpine:3`.
