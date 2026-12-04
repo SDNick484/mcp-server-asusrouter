@@ -54,8 +54,10 @@ class ClientRow(TypedDict):
     node_label: str | None  # that node's alias; None when the node is not in the AiMesh list
     guest: bool | None  # on a guest network (from isGN); None when the router has no record of the client
     rssi: int | None  # dBm, wireless clients only
-    rx_rate: float | None  # the router's current rx figure for the link, as reported (wireless only)
-    tx_rate: float | None  # the router's current tx figure for the link, as reported (wireless only)
+    # curRx and curTx as the router reports them, wireless only. ASSUMPTION AR-012: their unit and direction are not
+    # known, so none is stated.
+    rx_rate: float | None
+    tx_rate: float | None
     connected_seconds: int | None  # wireless clients only
 
 
@@ -89,7 +91,10 @@ def _seconds(value: Any) -> int | None:
 
 
 def _connection_from_record(record: Mapping[str, Any] | None) -> Connection | None:
-    """``isWL`` is 0 for a wired client and a radio number otherwise; empty or absent is unknown."""
+    """``isWL`` is 0 for a wired client and a radio number otherwise; empty or absent is unknown.
+
+    ASSUMPTION AR-011: isWL 0 means wired and any other value means wireless.
+    """
     flag = _text(record.get("isWL")) if record else ""
     if not flag:
         return None
@@ -122,7 +127,10 @@ def _attachments(onboarding: Mapping[str, Any]) -> dict[str, list[tuple[str, str
 def _choose_attachment(candidates: list[tuple[str, str]], record: Mapping[str, Any] | None) -> tuple[str, str] | None:
     """The attachment to believe. The router occasionally lists one client under a node's wireless connection and
     under the router's ``wired_mac`` at once; the client's own record breaks the tie: the parent it names
-    (``amesh_papMac``), then wired or wireless as ``isWL`` says. Still tied: the first by node MAC, then key."""
+    (``amesh_papMac``), then wired or wireless as ``isWL`` says. Still tied: the first by node MAC, then key.
+
+    ASSUMPTION AR-011: a client listed under two nodes is where its own record puts it.
+    """
     if not candidates:
         return None
     parent = _text(record.get("amesh_papMac")).upper() if record else ""
@@ -145,7 +153,9 @@ def _row(
 ) -> ClientRow:
     rec: Mapping[str, Any] = record or {}
     name, name_source = name_and_source(rec, mac)
-    online = _text(rec.get("isOnline")) == "1" if record else True  # attached with no record: connected
+    # ASSUMPTION AR-011: a record that says offline beats being listed under a node. Attached with no record at
+    # all: connected.
+    online = _text(rec.get("isOnline")) == "1" if record else True
 
     node_mac: str | None = None
     connection = _connection_from_record(record)
@@ -158,7 +168,7 @@ def _row(
         elif record:
             # Connected but not in the router's per-node lists. Its record may name the parent node; a wired client
             # with no parent is behind a plain switch on the router's segment, which the spec (section 4) credits
-            # to the router. The band stays unknown: only a connection key names one.
+            # to the router (ASSUMPTION AR-011). The band stays unknown: only a connection key names one.
             node_mac = _text(rec.get("amesh_papMac")).upper() or (router_mac if connection == "wired" else None)
     wireless = online and connection == "wireless"
     rssi = _number(rec.get("rssi")) if wireless else None
