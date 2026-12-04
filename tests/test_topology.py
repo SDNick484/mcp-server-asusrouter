@@ -218,7 +218,8 @@ async def test_router_identified_by_label_mac_when_lan_hwaddr_is_absent():
 
 
 async def test_router_identity_not_reported_falls_back_to_the_first_listed():
-    """The router's own MAC is absent (a key the router did not answer): the onboarding list puts the router first."""
+    """The router's own MAC is absent (a key the router did not answer): the first listed is the router
+    (ASSUMPTION AR-008)."""
     data = crafted(nodes=[record(ROUTER), record(NODE)], identity={})
     nodes = (await build_topology(data, CFG))["nodes"]  # type: ignore[arg-type]
     assert [(n["mac"], n["role"]) for n in nodes] == [(ROUTER, "router"), (NODE, "node")]
@@ -277,3 +278,9 @@ async def test_tool_not_configured_names_the_variables():
 
 def test_output_schema_snapshot():
     assert_schema_snapshot("asusrouter_get_topology")
+
+
+async def test_router_identity_naming_no_listed_node_also_falls_back_to_the_first_listed():
+    data = crafted(nodes=[record(ROUTER), record(NODE)], identity={"lan_hwaddr": "AA:BB:CC:00:00:99"})
+    nodes = (await build_topology(data, CFG))["nodes"]  # type: ignore[arg-type]
+    assert [(n["mac"], n["role"]) for n in nodes] == [(ROUTER, "router"), (NODE, "node")]

@@ -97,8 +97,10 @@ def _client_counts(connections: Mapping[str, list[str]]) -> ClientCounts:
 
 
 def _router_mac(identity: Mapping[str, Any], macs: list[str]) -> str | None:
-    """The router's own LAN MAC if it names a listed node, else the first listed (the onboarding list puts the
-    router first), else ``None``."""
+    """The router's own LAN MAC if it names a listed node, else the first listed, else ``None``.
+
+    ASSUMPTION AR-008: the onboarding list puts the router first. Relied on only when neither MAC names a node.
+    """
     for key in ("lan_hwaddr", "label_mac"):
         candidate = _text(identity.get(key)).upper()
         if candidate in macs:

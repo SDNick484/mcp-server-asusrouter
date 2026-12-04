@@ -77,6 +77,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "no per-node field, so agreement for nodes is not yet shown.",
         "low",
     ),
+    Assumption(
+        "AR-008",
+        "The AiMesh node list in the onboarding answer (get_cfg_clientlist) puts the router first.",
+        "Phase 0 captures: the router is the first record in both. Used only to name the router when neither "
+        "lan_hwaddr nor label_mac matches a listed node; the router's own MAC is what normally tells them apart.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)
