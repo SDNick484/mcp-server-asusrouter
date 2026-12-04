@@ -91,7 +91,7 @@ A test skipped because a tool is missing is not a pass. Never skip or loosen a t
   network access a worker needs is pip and the GitHub URLs `sync_shared.py` uses.
 - **Never guess.** Where the router does not report something (backhaul type, node health), say it is unknown rather
   than inventing a value. Every unconfirmed router behaviour goes in the assumptions registry, cited where the code
-  relies on it, with a step in `HARDWARE_VALIDATION.md` (both arrive with their plan tasks).
+  relies on it, with a step in `HARDWARE_VALIDATION.md` (`tests/test_assumptions.py` fails without one).
 - Typed errors (`errors.py`) for anything the model or user can act on; other exceptions reach the model only as
   "Error executing tool". No response bodies, credentials, or tokens in any message or log.
 - Log to **stderr only** (stdout is the stdio transport), through `logsafe`.

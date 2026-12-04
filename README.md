@@ -15,8 +15,8 @@ and a test that fails if the source names a write endpoint. See [What it will ne
 
 Status: version 0.1.0, not yet released. Everything it knows about the router comes from one read-only capture of one
 pair of devices, replayed through a simulator. Every router behaviour it relies on is still
-[unconfirmed on hardware](#what-is-not-yet-confirmed); a hardware checklist follows, and the first real run decides
-what stays.
+[unconfirmed on hardware](#what-is-not-yet-confirmed); a [hardware checklist](HARDWARE_VALIDATION.md) walks each one, and the first
+real run decides what stays.
 
 ## Contents
 
@@ -843,8 +843,9 @@ marked verified until the hardware pass records a result. Confidence is about th
 | AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium |
 | AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low |
 
-A hardware checklist follows this release, each step naming the id it settles. If you run any of it against your own
-router, a report is the most useful contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
+The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web
+UI and what confirms or contradicts it. If you run any of it against your own router, a report is the most useful
+contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## What it will never do
 
