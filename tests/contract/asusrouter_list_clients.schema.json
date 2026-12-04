@@ -1,0 +1,258 @@
+{
+  "$defs": {
+    "ClientRow": {
+      "description": "One client. ``None`` means the router did not report it, or (node, band, signal, time connected) that the\nclient is not connected.",
+      "properties": {
+        "band": {
+          "anyOf": [
+            {
+              "enum": [
+                "2.4GHz",
+                "5GHz",
+                "6GHz"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Band"
+        },
+        "connected_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Connected Seconds"
+        },
+        "connection": {
+          "anyOf": [
+            {
+              "enum": [
+                "wired",
+                "wireless"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Connection"
+        },
+        "device_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Device Type"
+        },
+        "dhcp_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dhcp Name"
+        },
+        "guest": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Guest"
+        },
+        "ip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ip"
+        },
+        "mac": {
+          "title": "Mac",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "name_source": {
+          "enum": [
+            "nickname",
+            "dhcp",
+            "vendor",
+            "mac"
+          ],
+          "title": "Name Source",
+          "type": "string"
+        },
+        "nickname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nickname"
+        },
+        "node_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Node Label"
+        },
+        "node_mac": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Node Mac"
+        },
+        "online": {
+          "title": "Online",
+          "type": "boolean"
+        },
+        "rssi": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rssi"
+        },
+        "rx_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rx Rate"
+        },
+        "tx_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tx Rate"
+        },
+        "vendor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Vendor"
+        }
+      },
+      "required": [
+        "mac",
+        "ip",
+        "name",
+        "name_source",
+        "nickname",
+        "dhcp_name",
+        "vendor",
+        "device_type",
+        "online",
+        "connection",
+        "band",
+        "node_mac",
+        "node_label",
+        "guest",
+        "rssi",
+        "rx_rate",
+        "tx_rate",
+        "connected_seconds"
+      ],
+      "title": "ClientRow",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "age_seconds": {
+      "title": "Age Seconds",
+      "type": "number"
+    },
+    "clients": {
+      "items": {
+        "$ref": "#/$defs/ClientRow"
+      },
+      "title": "Clients",
+      "type": "array"
+    },
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "stale": {
+      "title": "Stale",
+      "type": "boolean"
+    },
+    "stale_reason": {
+      "title": "Stale Reason",
+      "type": "string"
+    },
+    "system": {
+      "title": "System",
+      "type": "string"
+    }
+  },
+  "required": [
+    "system",
+    "generated_at",
+    "stale",
+    "count",
+    "clients"
+  ],
+  "title": "ClientsPayload",
+  "type": "object"
+}
