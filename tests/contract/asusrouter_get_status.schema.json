@@ -1,0 +1,217 @@
+{
+  "$defs": {
+    "ClientCounts": {
+      "properties": {
+        "online": {
+          "title": "Online",
+          "type": "integer"
+        },
+        "wired": {
+          "title": "Wired",
+          "type": "integer"
+        },
+        "wireless": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "enum": [
+              "2.4GHz",
+              "5GHz",
+              "6GHz"
+            ]
+          },
+          "title": "Wireless",
+          "type": "object"
+        }
+      },
+      "required": [
+        "online",
+        "wired",
+        "wireless"
+      ],
+      "title": "ClientCounts",
+      "type": "object"
+    },
+    "StatusWarning": {
+      "properties": {
+        "code": {
+          "enum": [
+            "stale_node",
+            "node_offline",
+            "firmware_update",
+            "wan_down",
+            "insecure_http",
+            "data_stale"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "StatusWarning",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "age_seconds": {
+      "title": "Age Seconds",
+      "type": "number"
+    },
+    "capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "clients": {
+      "$ref": "#/$defs/ClientCounts"
+    },
+    "cpu_percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cpu Percent"
+    },
+    "firmware": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Firmware"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "hint": {
+      "title": "Hint",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model"
+    },
+    "nodes": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
+        "enum": [
+          "online",
+          "stale",
+          "offline"
+        ]
+      },
+      "title": "Nodes",
+      "type": "object"
+    },
+    "problems": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "ram_percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ram Percent"
+    },
+    "stale": {
+      "title": "Stale",
+      "type": "boolean"
+    },
+    "stale_reason": {
+      "title": "Stale Reason",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "not_configured"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "system": {
+      "title": "System",
+      "type": "string"
+    },
+    "uptime_seconds": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Uptime Seconds"
+    },
+    "wan_up": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Wan Up"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/StatusWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "system",
+    "generated_at",
+    "stale",
+    "status",
+    "problems"
+  ],
+  "title": "StatusPayload",
+  "type": "object"
+}
