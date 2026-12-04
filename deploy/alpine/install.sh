@@ -70,5 +70,6 @@ AS_SERVICE="su -s /bin/sh $USER_NAME -c"
 echo "Installed $("$PREFIX/venv/bin/mcp-server-asusrouter" --version)."
 echo "Next: set the router's address, admin login, and TLS pin in $ETC/env, check, then start:"
 echo "  vim $ETC/env"
-echo "  $AS_SERVICE '$PREFIX/venv/bin/mcp-server-asusrouter doctor'"
+# doctor reads its settings from the environment, so load the env file the way run.sh does
+echo "  $AS_SERVICE 'set -a; . $ETC/env; set +a; $PREFIX/venv/bin/python -m asusrouter_mcp doctor'"
 echo "  rc-update add mcp-server-asusrouter default && rc-service mcp-server-asusrouter start"

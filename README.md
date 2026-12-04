@@ -88,7 +88,8 @@ your env file:
 # as root on the Alpine host, from a checkout of this repository
 sh deploy/alpine/install.sh
 vim /etc/mcp-server-asusrouter/env         # the router's address, login, and pin (see below)
-su -s /bin/sh mcp-asusrouter -c '/opt/mcp-server-asusrouter/venv/bin/mcp-server-asusrouter doctor'
+# doctor reads its settings from the environment, so load the env file the way the service does
+su -s /bin/sh mcp-asusrouter -c 'set -a; . /etc/mcp-server-asusrouter/env; set +a; /opt/mcp-server-asusrouter/venv/bin/python -m asusrouter_mcp doctor'
 rc-update add mcp-server-asusrouter default && rc-service mcp-server-asusrouter start
 ```
 
