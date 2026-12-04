@@ -1,0 +1,260 @@
+{
+  "$defs": {
+    "GuestRow": {
+      "properties": {
+        "band": {
+          "anyOf": [
+            {
+              "enum": [
+                "2.4GHz",
+                "5GHz",
+                "6GHz"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Band"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Enabled"
+        },
+        "expires": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "lan_access": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lan Access"
+        },
+        "ssid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ssid"
+        }
+      },
+      "required": [
+        "index",
+        "band",
+        "enabled",
+        "ssid",
+        "lan_access",
+        "expires"
+      ],
+      "title": "GuestRow",
+      "type": "object"
+    },
+    "RadioRow": {
+      "properties": {
+        "band": {
+          "anyOf": [
+            {
+              "enum": [
+                "2.4GHz",
+                "5GHz",
+                "6GHz"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Band"
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Channel"
+        },
+        "clients": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clients"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Enabled"
+        },
+        "fronthaul_ssid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fronthaul Ssid"
+        },
+        "hidden": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hidden"
+        },
+        "interface": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Interface"
+        },
+        "security": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Security"
+        },
+        "ssid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ssid"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Width"
+        }
+      },
+      "required": [
+        "interface",
+        "band",
+        "enabled",
+        "ssid",
+        "hidden",
+        "fronthaul_ssid",
+        "channel",
+        "width",
+        "security",
+        "clients"
+      ],
+      "title": "RadioRow",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "age_seconds": {
+      "title": "Age Seconds",
+      "type": "number"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "guest_networks": {
+      "items": {
+        "$ref": "#/$defs/GuestRow"
+      },
+      "title": "Guest Networks",
+      "type": "array"
+    },
+    "radios": {
+      "items": {
+        "$ref": "#/$defs/RadioRow"
+      },
+      "title": "Radios",
+      "type": "array"
+    },
+    "stale": {
+      "title": "Stale",
+      "type": "boolean"
+    },
+    "stale_reason": {
+      "title": "Stale Reason",
+      "type": "string"
+    },
+    "system": {
+      "title": "System",
+      "type": "string"
+    }
+  },
+  "required": [
+    "system",
+    "generated_at",
+    "stale",
+    "radios",
+    "guest_networks"
+  ],
+  "title": "WifiPayload",
+  "type": "object"
+}
