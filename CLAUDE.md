@@ -47,7 +47,8 @@ A test skipped because a tool is missing is not a pass. Never skip or loosen a t
 - `src/asusrouter_mcp/server.py`: `build_server(config)`, registering the `reads` modules in a fixed order
   (`MCPServer` from `mcp` 2.x); the lifespan logs out of the router on shutdown
 - `src/asusrouter_mcp/cli.py`: `serve` (default; stdio or `--http`), `doctor`, `sim [--profile ...]`
-- `src/asusrouter_mcp/sim/`: the fake router and the fixture sets (`healthy`, `stale_node`) it serves
+- `src/asusrouter_mcp/sim/`: the fake router and the fixture sets (`healthy`, `stale_node`) it serves;
+  `standalone.py` runs it over TLS for `deploy/alpine/smoke-test.sh` (`SMOKE_ROUTER=sim`)
 - `tests/contract/`: `assert_schema_snapshot(tool)` and each tool's `<tool>.schema.json` (`UPDATE_SNAPSHOTS=1`)
 - `deploy/app.toml`, `deploy/release/`: continuous deployment through ha-deploy's release mode (its
   `docs/contract.md` is the format). `build.sh` builds one release unprivileged into `$HADEPLOY_OUT`

@@ -143,3 +143,63 @@ async def test_sim_over_stdio(clean_env):
         result = await c.call_tool("asusrouter_get_status", {})
     assert "asusrouter_get_status" in names
     assert not result.is_error
+
+
+# --- the standalone fake router (deploy/alpine/smoke-test.sh's SMOKE_ROUTER=sim) ------------------------------
+
+
+async def test_standalone_router_serves_a_profile_over_pinned_tls(tls_material, tmp_path):
+    """Run as smoke-test.sh runs it: a separate process, TLS with a throwaway certificate, a ready file of env lines
+    the service's env file takes as they are. The real client reads through it with the pin."""
+    import subprocess
+
+    ready = tmp_path / "ready"
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "asusrouter_mcp.sim.standalone",
+            "--profile",
+            "stale_node",
+            "--port",
+            "0",
+            "--certfile",
+            tls_material.certfile,
+            "--keyfile",
+            tls_material.keyfile,
+            "--ready-file",
+            str(ready),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        with anyio.fail_after(20):
+            while not ready.exists():
+                assert proc.poll() is None, proc.communicate()
+                await anyio.sleep(0.05)
+        env = dict(line.split("=", 1) for line in ready.read_text().splitlines())
+        assert set(env) == {"ASUSROUTER_HOST", "ASUSROUTER_PORT", "ASUSROUTER_USERNAME", "ASUSROUTER_PASSWORD"}
+        assert env["ASUSROUTER_HOST"] == "127.0.0.1"
+        from asusrouter_mcp.config import load_config
+
+        config = load_config({**env, "ASUSROUTER_TLS_SHA256": tls_material.sha256})
+        assert config.problems == () and not config.allow_insecure_http
+        data = RouterData(RouterClient(config), TtlCache())
+        try:
+            assert _node_states((await data.fetch("topology"))[0]) == ["stale"]
+        finally:
+            await data.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+    assert proc.returncode == 0
+
+
+def test_standalone_router_has_no_plain_http_mode(capsys):
+    from asusrouter_mcp.sim import standalone
+
+    with pytest.raises(SystemExit) as info:
+        standalone.main(["--profile", "healthy", "--port", "0", "--ready-file", "x"])
+    assert info.value.code == 2
+    assert "--certfile" in capsys.readouterr().err
