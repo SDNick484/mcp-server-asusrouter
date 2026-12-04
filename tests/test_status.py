@@ -164,7 +164,7 @@ async def test_status_never_carries_wan_addresses_or_secrets(healthy):
 async def test_status_wan_down(sim_router):
     sim = await sim_router("healthy")
     data, _ = await sim.data.fetch("status")
-    down = {**data["devicemap"], "wan0": {**data["devicemap"]["wan0"], "status": "0"}}
+    down = {**data["devicemap"], "wan": {**data["devicemap"]["wan"], "link_internet": "1"}}
     status = await _status_with(sim.data, "status", devicemap=down)
     assert status["wan_up"] is False and "wan_down" in codes(status)
 

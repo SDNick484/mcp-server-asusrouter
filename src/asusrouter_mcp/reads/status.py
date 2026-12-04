@@ -143,15 +143,13 @@ def _ram_percent(hook_main: Mapping[str, Any]) -> float | None:
 
 
 def _wan_up(devicemap: Mapping[str, Any]) -> bool | None:
-    """Whether the active WAN unit is connected (status 2) and, when the router reports it, the internet check
-    passes (``link_internet`` 2). ``None`` when the router reports neither."""
-    wan = _section(devicemap, "wan")
-    unit = _text(wan.get("active_wan_unit"))
-    status = _text(_section(devicemap, f"wan{unit}").get("status")) if unit.isdigit() else ""
-    internet = _text(wan.get("link_internet"))
-    if not status and not internet:
-        return None
-    return not ((status and status != "2") or (internet and internet != "2"))
+    """Whether the router's own internet check passes (``link_internet`` 2); ``None`` when it reports no value.
+
+    ASSUMPTION AR-009: ``link_internet`` equal to 2 is the internet reachable. The status group has no WAN port
+    link (``link_wan``), so a link that is up with the internet check failing reads as down here.
+    """
+    internet = _text(_section(devicemap, "wan").get("link_internet"))
+    return internet == "2" if internet else None
 
 
 # --- nodes ---------------------------------------------------------------------------------------------------------
@@ -161,7 +159,8 @@ def _split_router(
     nodes: list[dict[str, Any]], identity: Mapping[str, Any]
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """The router and the AiMesh nodes from the onboarding list. The router is the entry with the router's own LAN
-    MAC (from the identity keys); failing that, the first entry, because the list is router first."""
+    MAC (from the identity keys); failing that, the first entry, because the list is router first.
+    ASSUMPTION AR-008."""
     own = {_mac(identity.get("lan_hwaddr")), _mac(identity.get("label_mac"))} - {""}
     for index, node in enumerate(nodes):
         if _mac(node.get("mac")) in own:
@@ -243,7 +242,8 @@ def _firmware_warnings(
     router: dict[str, Any] | None, nodes: list[dict[str, Any]], firmware: Mapping[str, Any]
 ) -> list[StatusWarning]:
     """An update is available for the router or a node: its ``newfwver`` names a version. The router's own
-    ``webs_state_flag`` (not ``0``) counts too. ASSUMPTION AR-007: the two agree on whether an update exists."""
+    ``webs_state_flag`` (not ``0``) counts too. ASSUMPTION AR-010: a non-zero ``webs_state_flag`` means an
+    update is on offer. ASSUMPTION AR-007: ``newfwver`` and the router's check agree on whether one exists."""
     out: list[StatusWarning] = []
     flag = _text(firmware.get("webs_state_flag"))
     if router is not None and not _text(router.get("newfwver")) and flag not in ("", "0"):
