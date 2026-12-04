@@ -7,7 +7,8 @@ assumptions.py is the source of truth. This fails when:
 - the README cites an id that is not in the registry, or leaves one out (it lists every unconfirmed behaviour a
   reader is trusting).
 
-The HARDWARE_VALIDATION.md check arrives with that document (plan Task 13).
+- HARDWARE_VALIDATION.md has a step for every id, each step has the parts a person at the router needs, the table of
+  which step confirms what agrees with the steps, and the checklist is read-only and uses placeholders only.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+
+import pytest
 
 from asusrouter_mcp.assumptions import ASSUMPTIONS, BY_ID, contradicted, unverified
 
@@ -78,7 +81,8 @@ def test_citations_use_the_marker():
 # --- the README ---------------------------------------------------------------------------------------------------
 
 README = ROOT / "README.md"
-DOCS = [README, ROOT / "CHANGELOG.md", ROOT / "docs" / "OUT_OF_SCOPE.md"]
+CHECKLIST = ROOT / "HARDWARE_VALIDATION.md"
+DOCS = [README, ROOT / "CHANGELOG.md", ROOT / "docs" / "OUT_OF_SCOPE.md", CHECKLIST]
 
 
 def test_readme_cites_only_real_ids():
@@ -115,15 +119,16 @@ def test_docs_have_no_en_or_em_dashes():
         assert not re.search("[\u2013\u2014]", text), f"{path.name}: use a comma, colon, or period instead of a dash"
 
 
-def test_readme_uses_placeholders_only():
-    text = README.read_text(encoding="utf-8")
+@pytest.mark.parametrize("doc", [README, CHECKLIST], ids=lambda p: p.name)
+def test_docs_use_placeholders_only(doc):
+    text = doc.read_text(encoding="utf-8")
     allowed = ("192.0.2.", "198.51.100.", "203.0.113.", "127.0.0.1", "0.0.0.0", "172.17.0.1")
     versions = re.compile(r"3\.0\.0\.6")  # firmware strings look like addresses
     for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text):
-        assert ip.startswith(allowed) or versions.match(ip), f"README has a non-placeholder address: {ip}"
+        assert ip.startswith(allowed) or versions.match(ip), f"{doc.name} has a non-placeholder address: {ip}"
     # Exactly six pairs: the longer colon-separated fingerprint doctor prints is not a MAC.
     for mac in re.findall(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])", text):
-        assert mac.upper().startswith("AA:BB:CC:00:00:"), f"README has a non-placeholder MAC: {mac}"
+        assert mac.upper().startswith("AA:BB:CC:00:00:"), f"{doc.name} has a non-placeholder MAC: {mac}"
 
 
 def test_readme_json_examples_are_valid_json():
@@ -144,10 +149,11 @@ def test_readme_names_every_tool_and_setting():
     assert [v for v in sorted(variables) if v not in text] == []
 
 
-def test_readme_does_not_point_at_a_missing_checklist():
-    # HARDWARE_VALIDATION.md arrives with plan Task 13; until it exists the README may not name it.
-    if not (ROOT / "HARDWARE_VALIDATION.md").exists():
-        assert "HARDWARE_VALIDATION" not in README.read_text(encoding="utf-8")
+def test_readme_links_the_checklist():
+    text = README.read_text(encoding="utf-8")
+    assert (ROOT / "HARDWARE_VALIDATION.md").exists()
+    assert "(HARDWARE_VALIDATION.md)" in text
+    assert "checklist follows" not in text, "the checklist exists now: say so, do not promise it"
 
 
 def test_out_of_scope_names_the_never_list_and_the_refused_features():
@@ -164,3 +170,108 @@ def test_out_of_scope_names_the_never_list_and_the_refused_features():
         "remediation",
     ):
         assert phrase in text, phrase
+
+
+# --- HARDWARE_VALIDATION.md ---------------------------------------------------------------------------------------
+
+STEP = re.compile(r"^### Step (\d+): (.+)$", re.M)
+PARTS = ("Verifies", "Kind", "Do", "Confirms", "Contradicts", "Record")
+KINDS = (
+    "run now",
+    "needs a physical action, service interruption",  # before the shorter one it starts with
+    "needs a physical action",
+    "deferred",
+)
+
+
+def checklist_steps() -> dict[int, dict[str, str]]:
+    """Each step's parts by number: ``{"title": ..., "Verifies": ..., "Kind": ..., ...}``."""
+    text = CHECKLIST.read_text(encoding="utf-8")
+    matches = list(STEP.finditer(text))
+    steps: dict[int, dict[str, str]] = {}
+    for i, match in enumerate(matches):
+        body = text[match.end() : matches[i + 1].start() if i + 1 < len(matches) else len(text)]
+        parts = {"title": match.group(2)}
+        found = list(re.finditer(r"^\*\*(\w+):\*\*[ \t]*", body, re.M))
+        for j, part in enumerate(found):
+            end = found[j + 1].start() if j + 1 < len(found) else len(body)
+            parts[part.group(1)] = body[part.end() : end].strip()
+        steps[int(match.group(1))] = parts
+    return steps
+
+
+def verified_by_step() -> dict[str, set[int]]:
+    """Which steps name each id on their Verifies line."""
+    out: dict[str, set[int]] = {}
+    for number, parts in checklist_steps().items():
+        for ar in ID.findall(parts.get("Verifies", "")):
+            out.setdefault(ar, set()).add(number)
+    return out
+
+
+def test_checklist_steps_are_numbered_in_order_and_have_every_part():
+    steps = checklist_steps()
+    assert list(steps) == list(range(1, len(steps) + 1)), "steps are numbered 1, 2, 3, ... with no gaps"
+    for number, parts in steps.items():
+        missing = [p for p in PARTS if not parts.get(p)]
+        assert not missing, f"step {number} ({parts['title']}) lacks {missing}"
+
+
+def test_every_assumption_has_a_checklist_step():
+    cited = cited_in([CHECKLIST])
+    assert cited <= set(BY_ID), f"the checklist cites ids that are not in the registry: {cited - set(BY_ID)}"
+    missing = set(BY_ID) - set(verified_by_step())
+    assert not missing, f"no step lists {sorted(missing)} on its Verifies line: add one to HARDWARE_VALIDATION.md"
+
+
+def test_each_step_says_what_kind_it_is():
+    for number, parts in checklist_steps().items():
+        assert parts["Kind"].startswith(KINDS), f"step {number}: Kind must start with one of {KINDS}"
+
+
+def test_deferred_and_physical_steps_are_marked():
+    steps = checklist_steps()
+    only = verified_by_step()
+
+    def kinds(ar: str) -> set[str]:
+        return {steps[n]["Kind"].split(".")[0] for n in only[ar]}
+
+    assert "deferred" in kinds("AR-002")  # the next stale node
+    assert "deferred" in kinds("AR-006")  # the re-pin after the next firmware update
+    assert "deferred" in kinds("AR-010")  # an update on offer
+    assert "needs a physical action, service interruption" in kinds("AR-009")  # the WAN cable
+
+
+def test_every_step_with_an_id_records_it_in_the_registry():
+    for number, parts in checklist_steps().items():
+        ids = set(ID.findall(parts["Verifies"]))
+        if ids:
+            assert ids <= set(ID.findall(parts["Record"])), f"step {number}: Record must name each id it changes"
+        else:
+            assert "not tied to an AR id" in parts["Verifies"], f"step {number}: say 'not tied to an AR id'"
+
+
+def test_the_table_agrees_with_the_steps():
+    text = CHECKLIST.read_text(encoding="utf-8")
+    section = text.split("## Which step confirms what", 1)[1].split("\n## ", 1)[0]
+    rows = re.findall(r"^\| (AR-\d{3}) \| ([0-9, ]+) \|$", section, re.M)
+    table = {ar: {int(n) for n in numbers.split(",")} for ar, numbers in rows}
+    assert len(rows) == len(table), "one row per id"
+    assert table == verified_by_step(), "the table and the steps' Verifies lines disagree"
+
+
+def test_the_checklist_starts_with_the_preconditions_and_the_held_writes():
+    text = CHECKLIST.read_text(encoding="utf-8")
+    before = text.split("### Step 1:", 1)[0]
+    assert "doctor --login" in before
+    assert "v2 write issues stay held" in before
+    assert text.index("## Before you start") < text.index("## Steps")
+
+
+def test_the_checklist_changes_nothing_on_the_router():
+    # Read-only: it names no write endpoint, no never-ever action, and no write setting turned on.
+    text = CHECKLIST.read_text(encoding="utf-8").lower()
+    for forbidden in ("apply.cgi", "applyapp.cgi", "netool.cgi", "set_ledg.cgi", "get_diag_", "factory reset"):
+        assert forbidden not in text, forbidden
+    assert "no step asks" in text and "save a setting" in text
+    assert "ASUSROUTER_ENABLE_WRITES=true" not in CHECKLIST.read_text(encoding="utf-8")
