@@ -105,7 +105,7 @@ node). Needing a physical action: 10, 11, 12, and 19 (19 is a service interrupti
 
 **Kind:** run now
 
-**Do:** On the machine that runs the server, run `mcp-server-asusrouter doctor --login`. In a browser, open the router's
+**Do:** On the machine that runs the server, run `mcp-server-asusrouter doctor --login`. Run it with the server's settings in the environment: for the Alpine service, that is the `doctor` command in the README's Install section with `--login` added, which loads the service's env file first. In a browser, open the router's
 web UI and view the certificate it presents (click the padlock, then the certificate details), and read its SHA-256
 fingerprint. Write down the model and the firmware version shown in the web UI (Administration, Firmware Upgrade) and
 the first eight hex digits of the fingerprint, for step 22. Do not copy the fingerprint into the repository.
