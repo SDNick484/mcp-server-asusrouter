@@ -28,7 +28,7 @@ from .common import Envelope, envelope, run_read
 CheckState = Literal["no_update", "update_available", "update_required", "checking"]
 
 # The library's reading of webs_state_flag (asusrouter.modules.firmware.WebsFlag): 0 do not upgrade, 1 new firmware
-# available, 2 upgrade forced. webs_state_update 0 means a check is running. ASSUMPTION AR-007 covers this reading.
+# available, 2 upgrade forced. webs_state_update 0 means a check is running. ASSUMPTION AR-010: this reading.
 _FLAG_STATE: dict[str, CheckState] = {"0": "no_update", "1": "update_available", "2": "update_required"}
 
 
@@ -70,7 +70,7 @@ def _node_row(
     if newer:
         update_available = True
     elif is_router and state in ("update_available", "update_required"):
-        update_available = True  # the router's own check says so, though its list entry does not
+        update_available = True  # its own check says so (ASSUMPTION AR-010), though its list entry does not
         latest = _or_none(firmware.get("webs_state_info"))
     elif (is_router and state == "no_update") or _text(record.get("online")) == "1":
         update_available = False  # the router says no update, or the node is online and reports none

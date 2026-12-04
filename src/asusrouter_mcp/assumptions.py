@@ -94,6 +94,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "library's reading only.",
         "medium",
     ),
+    Assumption(
+        "AR-010",
+        "In detect_firmware.asp, webs_state_flag 0 means no update is on offer and a non-zero value (1, or 2 for a "
+        "forced one) means one is; webs_state_update 0 means a check is running.",
+        "The asusrouter library's enums for these fields (WebsFlag, WebsUpdate); never seen during an actual update. "
+        "Phase 0 captures: webs_state_flag is 0 and webs_state_update is 1 in both, with no update on offer.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)
