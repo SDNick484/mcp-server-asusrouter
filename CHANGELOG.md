@@ -4,6 +4,7 @@
 
 ### Added
 
+- README: prerequisites, tested hardware, install, configuration table, the fingerprint and re-pin steps, stdio and HTTP behind Cloudflare Access, the six tools with real example output from `sim`, the safety model, known limits, and the table of unconfirmed behaviour (AR-001 to AR-014); `docs/OUT_OF_SCOPE.md` lists what the server will never do and what it leaves out; `tests/test_assumptions.py` checks the README cites every registry id.
 - Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container. `python -m asusrouter_mcp` now runs the command line.
 - CI `audit` job: pip-audit scans the runtime dependencies for known vulnerabilities on every push, PR, and weekly run.
 - `deploy/docker/`: an optional non-root container (`Dockerfile`, `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
@@ -21,7 +22,7 @@
 - Sanitised fixture sets `healthy` and `stale_node` (a ZenWiFi BT8 router with one BD5 node, healthy and stuck offline), made by `scripts/sanitise_capture.py`, which maps every MAC, address, name, SSID, alias, and hostname to a placeholder and refuses to write if anything original is left.
 - `parse.py`: the library's endpoint readers for onboarding, client records, port status, firmware state, devicemap, and `appGet.cgi` hooks, returning plain dicts with every secret-shaped key dropped and failures reported by endpoint only.
 - `derive.py`: band from `nband` and from connection keys, client name and its source, guest flag from `isGN`, backhaul from `re_path`, and node state (`online`, `stale`, `offline`) with its evidence.
-- `assumptions.py`: the registry of unconfirmed router behaviour, AR-001 to AR-007.
+- `assumptions.py`: the registry of unconfirmed router behaviour, AR-001 to AR-014.
 - Router client (`client.py`): allowlisted reads only, HTTPS pinned to the certificate's SHA-256 with no HTTP fallback (`tls.py`), one shared re-login when a session expires (JSON error or HTML login page), back-off from 30 s to 15 minutes, a permanent stop on refused credentials, captcha, or reset, lockout waits, at most 6 logins an hour, a fake router for tests (`sim/fake_router.py`), and `mcp-server-asusrouter doctor [--login]`, which prints the router's certificate fingerprint without sending credentials.
 - Data layer: a per-source TTL cache (single-flight, last good data served marked `stale` with its age and reason when the router cannot be read), the six data groups with the spec's TTLs, and `mcp-server-asusrouter sim [--profile healthy|stale_node]`, which runs the server against a simulated router serving the sanitised fixtures on 127.0.0.1; CI's Alpine job also runs the installed service against a simulated router pinned over TLS.
 - `asusrouter_get_topology`: the router and each AiMesh node with its state (`online`, `stale`, or `offline`) and the evidence, backhaul, ports, and client counts.

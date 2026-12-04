@@ -1,12 +1,874 @@
 # mcp-server-asusrouter
 
-A read-only MCP server for a stock ASUSWRT router and its AiMesh nodes.
+A read-only [MCP](https://modelcontextprotocol.io) server for a stock ASUSWRT router and its AiMesh nodes. It answers
+the questions you would otherwise click through the router's web UI for:
 
-Status: scaffold. The package, CI, and guardrails are in place; the six tools (status, clients, topology, WAN,
-Wi-Fi, firmware) are being built. See `docs/specs/2026-12-02-asusrouter-mcp-design.md` for the design and
-`CONTRIBUTING.md` for how to work on it. The full README arrives with the tools.
+- Who is on the network, and where are they attached (which node, which band, wired or wireless)?
+- Is the mesh healthy, or is a node stuck?
+- What is the WAN doing?
+- How are the radios and guest networks set?
+- Is firmware current, on the router and on every node?
 
-## Deployed on every merge (optional)
+It never writes. Version 1 has no code path that changes the router: no write method on the client, no write tool,
+and a test that fails if the source names a write endpoint. See [What it will never do](#what-it-will-never-do) and
+[docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md).
+
+Status: version 0.1.0, not yet released. Everything it knows about the router comes from one read-only capture of one
+pair of devices, replayed through a simulator. Every router behaviour it relies on is still
+[unconfirmed on hardware](#what-is-not-yet-confirmed); a hardware checklist follows, and the first real run decides
+what stays.
+
+## Contents
+
+- [Prerequisites](#prerequisites) and [tested hardware](#tested-hardware)
+- [Install](#install)
+- [Configuration](#configuration)
+- [Get the fingerprint, and pin it](#get-the-fingerprint-and-pin-it)
+- [Use it](#use-it): stdio, or HTTP behind Cloudflare Access
+- [Tools](#tools)
+- [Try it without a router](#try-it-without-a-router)
+- [Safety model](#safety-model)
+- [Known limits](#known-limits)
+- [What is not yet confirmed](#what-is-not-yet-confirmed)
+- [What it will never do](#what-it-will-never-do)
+- [Deploy](#deploy)
+
+## Prerequisites
+
+- A router running **stock ASUSWRT** firmware, with its AiMesh nodes if you have any. Other firmware (Asuswrt-Merlin,
+  OpenWrt) has not been tried.
+- The router's **web UI served over HTTPS**. In the web UI this is under Administration, System, Local Access Config
+  (the menu names move a little between firmware builds): set the authentication method to HTTPS, or to both, and note
+  the HTTPS port (8443 by default). The server refuses plain HTTP unless you opt in.
+- An **admin account** for the router. Stock firmware offers no read-only account, so the account the server logs in
+  with can change the router even though the server never does. Keep the credentials in an env file readable only by
+  the service user.
+- **Python 3.12 or newer** (CI runs 3.12, 3.13, and 3.14), on any OS for stdio use. The Alpine install and the
+  container are for always-on use.
+- Network access from where the server runs to the router's HTTPS port, and nothing else. The server makes no other
+  outbound connections.
+
+### Tested hardware
+
+| Role | Model | Firmware | Link |
+|---|---|---|---|
+| Router | ZenWiFi BT8 | 3.0.0.6.102.58601 | WAN (DHCP) |
+| AiMesh node | ZenWiFi BD5 | 3.0.0.6.102_58395 | Ethernet backhaul |
+
+"Tested" is generous: this is the pair the read-only capture was taken from, and the two sanitised fixture sets
+(`healthy`, and `stale_node` with the node stuck) are made from it. The server itself has not yet run against live
+hardware. Other models, wireless backhaul, daisy-chained nodes, and a router with no nodes are untried, and the
+[table of unconfirmed behaviour](#what-is-not-yet-confirmed) says what rests on that one pair.
+
+## Install
+
+Until the first release is on PyPI, install from the repository. In a virtual environment, on Linux or macOS:
+
+```sh
+python3 -m venv ~/.venvs/asusrouter && . ~/.venvs/asusrouter/bin/activate
+pip install git+https://github.com/SDNick484/mcp-server-asusrouter
+mcp-server-asusrouter --version
+```
+
+On Windows 11, in PowerShell (the Start menu, then "PowerShell"; run it as yourself, not as administrator):
+
+```powershell
+py -3 -m venv $HOME\.venvs\asusrouter
+& $HOME\.venvs\asusrouter\Scripts\pip install git+https://github.com/SDNick484/mcp-server-asusrouter
+& $HOME\.venvs\asusrouter\Scripts\mcp-server-asusrouter --version
+```
+
+After the release it is `pip install mcp-server-asusrouter`. Upgrading is the same command with `--upgrade`; every
+release bumps the version, because pip treats a same-version install as already satisfied.
+
+For an always-on server, the primary deploy is an OpenRC service on Alpine, set up by one script that never overwrites
+your env file:
+
+```sh
+# as root on the Alpine host, from a checkout of this repository
+sh deploy/alpine/install.sh
+vim /etc/mcp-server-asusrouter/env         # the router's address, login, and pin (see below)
+su -s /bin/sh mcp-asusrouter -c '/opt/mcp-server-asusrouter/venv/bin/mcp-server-asusrouter doctor'
+rc-update add mcp-server-asusrouter default && rc-service mcp-server-asusrouter start
+```
+
+That puts the code in `/opt/mcp-server-asusrouter`, the settings in `/etc/mcp-server-asusrouter/env` (mode 0640, group
+`mcp-asusrouter`), the service user's home in `/var/lib/mcp-server-asusrouter` (v1 keeps nothing there), and the log
+in `/var/log/mcp-server-asusrouter/server.log`. Re-running it upgrades the code and leaves the env file and the data
+alone. Release mode and the container are covered under [Deploy](#deploy).
+
+## Configuration
+
+Settings come from the environment. The Alpine service reads them from `/etc/mcp-server-asusrouter/env`
+(`deploy/alpine/env.example` is the annotated template). Missing or malformed required settings do not stop the server:
+it starts, and every tool answers `not_configured` and names the variables (never their values).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ASUSROUTER_HOST` | required | The router's hostname or address. For an AiMesh system, the main router. |
+| `ASUSROUTER_USERNAME` | required | The admin login. |
+| `ASUSROUTER_PASSWORD` | required | The admin password. Never logged, never in an error, and kept out of `repr`. |
+| `ASUSROUTER_PORT` | `8443` | The router's HTTPS port. |
+| `ASUSROUTER_TLS_SHA256` | required unless plain HTTP is allowed | The SHA-256 of the router's certificate, hex with or without colons. Get it with [`doctor`](#get-the-fingerprint-and-pin-it). |
+| `ASUSROUTER_ALLOW_INSECURE_HTTP` | `false` | Talk to the router over plain HTTP instead of pinned HTTPS. The login then crosses the network unencrypted; `asusrouter_get_status` warns (`insecure_http`) while it is on. |
+| `ASUSROUTER_SHOW_WAN_ADDRESSES` | `false` | Show the WAN IP, gateway, and DNS in `asusrouter_get_wan`. Off, the tool says only whether an address is held. |
+| `ASUSROUTER_SYSTEM_LABEL` | `default` | A stable name for this router system, carried in every payload as `system`. For a second router, run a second instance. |
+| `ASUSROUTER_DEBUG` | off | Debug logging to stderr (same as `--debug`). |
+| `ASUSROUTER_LOG_UNREDACTED` | off | Show addresses and MACs in logs (same as `--no-redact`). Secrets stay hidden regardless. |
+| `ASUSROUTER_ENABLE_WRITES`, `ASUSROUTER_ENABLE_DISRUPTIVE` | | Reserved for version 2. Version 1 does not read them. |
+| `MCP_HTTP_BIND` | `127.0.0.1` | HTTP transport: the address to listen on. |
+| `MCP_HTTP_PORT` | `8709` | HTTP transport: the port. |
+| `MCP_HTTP_PATH` | `/asusrouter/mcp` | HTTP transport: the path. |
+
+The Cloudflare Access settings (`MCP_PUBLIC_HOSTS`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `MCP_ALLOWED_EMAILS`,
+`MCP_ALLOWED_SERVICE_TOKENS`, `MCP_AUTOMATION_TIERS`) are in [HTTP behind Cloudflare Access](#http-behind-cloudflare-access).
+
+Commands:
+
+```sh
+mcp-server-asusrouter                    # serve over stdio (the default; same as `serve`)
+mcp-server-asusrouter serve --http       # serve HTTP on 127.0.0.1:8709/asusrouter/mcp
+mcp-server-asusrouter doctor [--login]   # check the config and the TLS pin; --login also tests the credentials
+mcp-server-asusrouter sim [--profile healthy|stale_node]   # serve a simulated router (no real router is contacted)
+```
+
+## Get the fingerprint, and pin it
+
+The server connects to the router over HTTPS and accepts only the certificate whose SHA-256 you pinned, because a
+router's own certificate is self-signed and there is no authority to check it against. `doctor` shows you the
+fingerprint the router presents. It does a bare TLS handshake, sends no request and no credentials, and changes
+nothing.
+
+1. Set `ASUSROUTER_HOST` (and `ASUSROUTER_PORT` if it is not 8443), then run `mcp-server-asusrouter doctor`.
+2. Check that the certificate is your router's: open the router's web UI in a browser, look at the certificate it
+   presents, and compare the SHA-256 fingerprint. Do not pin whatever answered without looking.
+3. Put the fingerprint in `ASUSROUTER_TLS_SHA256`, then run `doctor --login`. That logs in with the configured
+   credentials and logs out again, which tells you the login works before any tool runs.
+
+This is what `doctor` prints with no pin set (here against a throwaway local test certificate, since the output
+format is the point; yours shows your router's fingerprint):
+
+```text
+Config: missing or malformed: ASUSROUTER_TLS_SHA256
+TLS: the router presents SHA-256 d89456b38ad46ab237319000240285b167086b3100c30cf25dcf1f79a79a8834
+     (d8:94:56:b3:8a:d4:6a:b2:37:31:90:00:24:02:85:b1:67:08:6b:31:00:c3:0c:f2:5d:cf:1f:79:a7:9a:88:34)
+TLS: no pin is set. If this is your router (check the certificate in its web UI first), add:
+     ASUSROUTER_TLS_SHA256=d89456b38ad46ab237319000240285b167086b3100c30cf25dcf1f79a79a8834
+```
+
+With the pin set and matching, it prints `TLS: matches ASUSROUTER_TLS_SHA256` and exits 0. Without a host it stops
+after the config line, and it exits non-zero whenever anything is missing or wrong.
+
+### Re-pin after a firmware update
+
+The router most likely regenerates its certificate when it updates (this is [AR-006](#what-is-not-yet-confirmed), not
+yet observed across an update). When the pin stops matching, every tool fails with `tls_mismatch` and the error shows the
+fingerprint the router now presents. Treat that as a prompt to check, not to paste:
+
+1. Confirm the router really did update (its web UI shows the firmware version and the update log).
+2. Run `mcp-server-asusrouter doctor`, and compare the new fingerprint with the certificate in the web UI.
+3. Replace `ASUSROUTER_TLS_SHA256`, restart the service, and run `doctor --login`.
+
+A fingerprint that changes with no update, or a certificate you do not recognise, is not a reason to re-pin: it may be
+someone else answering on that address.
+
+## Use it
+
+### Over stdio (Claude Desktop, Claude Code, any MCP client that launches servers)
+
+The client launches the server, so the settings travel with its configuration. For Claude Code:
+
+```sh
+claude mcp add asusrouter \
+  --env ASUSROUTER_HOST=router.example.com \
+  --env ASUSROUTER_USERNAME=admin \
+  --env ASUSROUTER_PASSWORD='the admin password' \
+  --env ASUSROUTER_TLS_SHA256=<fingerprint from doctor> \
+  -- mcp-server-asusrouter
+```
+
+For Claude Desktop, add this to its config file (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`;
+Windows 11: `%APPDATA%\Claude\claude_desktop_config.json`, which you can open from File Explorer by typing that path in
+the address bar), then restart Claude Desktop. Use the full path to the executable, because a desktop app does not see
+your shell's `PATH` (on Windows that is `...\.venvs\asusrouter\Scripts\mcp-server-asusrouter.exe`):
+
+```json
+{
+  "mcpServers": {
+    "asusrouter": {
+      "command": "/home/you/.venvs/asusrouter/bin/mcp-server-asusrouter",
+      "env": {
+        "ASUSROUTER_HOST": "router.example.com",
+        "ASUSROUTER_USERNAME": "admin",
+        "ASUSROUTER_PASSWORD": "the admin password",
+        "ASUSROUTER_TLS_SHA256": "<fingerprint from doctor>"
+      }
+    }
+  }
+}
+```
+
+The config file then holds the router's admin password: keep it private. Logs go to stderr, never stdout (stdout is the
+transport).
+
+### HTTP behind Cloudflare Access
+
+To share one always-on server between Claude Code, Claude Desktop, and the mobile app, run it as a service and put a
+Cloudflare Tunnel with Cloudflare Access in front, as the sibling servers do. Claude's connectors reach it from the
+internet, so the URL is public; Access is what keeps it yours.
+
+```sh
+mcp-server-asusrouter serve --http        # 127.0.0.1:8709, path /asusrouter/mcp
+```
+
+| Flag | Variable | Default |
+|---|---|---|
+| `--bind` | `MCP_HTTP_BIND` | `127.0.0.1` |
+| `--port` | `MCP_HTTP_PORT` | `8709` |
+| `--path` | `MCP_HTTP_PATH` | `/asusrouter/mcp` |
+| `--public-host` | `MCP_PUBLIC_HOSTS` | none: only loopback Host headers pass, so Cloudflare's requests get 421 until you set it |
+| | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none: no Access checks, so the server serves this machine only |
+| | `MCP_ALLOWED_EMAILS` | anyone Access lets in |
+| | `MCP_ALLOWED_SERVICE_TOKENS` | none: every Access service token gets 403 |
+| | `MCP_AUTOMATION_TIERS` | `read,power-off` |
+
+With Access configured, every request needs a valid `Cf-Access-Jwt-Assertion` (checked for signature, audience,
+issuer, and expiry); anything else gets a plain 403. The server refuses to start on a non-loopback address without
+Access unless you pass `--insecure-no-auth`, which is for a trusted LAN test only. `GET /healthz` and
+`GET /asusrouter/mcp/healthz` (the one a tunnel that routes only the MCP path reaches) answer without auth, with the
+commit the install script stamped.
+
+Because the JWT is checked on every request, a request that reaches the port without passing through Access (from the
+LAN, say) gets a 403 too.
+
+#### What each caller may do
+
+A person (an Access login with an email) and a local caller (stdio, or HTTP without Access) may use every tool. An
+automated caller is an Access service token, and it gets in only if its client ID (for example `token-1.access`) is
+listed in `MCP_ALLOWED_SERVICE_TOKENS`; any other service token gets 403. It may then use only the tiers in
+`MCP_AUTOMATION_TIERS`. Every tool here is tier `read`, which is in the default, so a listed service token can use all
+six (this is how an inventory or monitoring tool polls the server).
+
+#### Setting it up
+
+1. **An Access application** for the hostname (for example `mcp.example.com`), with a policy that allows your email
+   and Managed OAuth turned on, so Claude's sign-in works. Copy the application's Audience (AUD) tag and your team
+   domain. Do this first, so the URL is never public without it.
+2. **A route on the tunnel**, from `deploy/cloudflared/ingress.example.yml`: hostname `mcp.example.com`, path
+   `^/asusrouter/mcp`, service `http://127.0.0.1:8709`. Leave the Host header override unset: the server checks the
+   public Host. If cloudflared runs in a Docker container, `127.0.0.1` is the container: use the host's address in
+   the route and set `MCP_HTTP_BIND` to the same address (or keep cloudflared in host network mode).
+3. **The env file** (`/etc/mcp-server-asusrouter/env`), then `rc-service mcp-server-asusrouter restart`:
+
+   ```sh
+   MCP_PUBLIC_HOSTS=mcp.example.com
+   CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
+   CF_ACCESS_AUD=<the AUD tag from step 1>
+   MCP_ALLOWED_EMAILS=<the email you sign in to Access with>
+   ```
+
+4. **Test**, then add `https://mcp.example.com/asusrouter/mcp` as a custom connector in Claude (or
+   `claude mcp add --transport http asusrouter <url>` for Claude Code):
+
+   ```sh
+   curl -s http://127.0.0.1:8709/healthz                       # {"status": "ok", "commit": ...}
+   curl -s https://mcp.example.com/asusrouter/mcp/healthz      # the same, through the tunnel
+   ```
+
+If a connection fails, watch `tail -n 0 -f /var/log/mcp-server-asusrouter/server.log` while you retry. A 421 means
+`MCP_PUBLIC_HOSTS` is not set; a 502 from the tunnel means the route's address is not where the server listens; a
+`Denied ...` line says which Access check failed (the audience, the issuer, the email list, or an unlisted service
+token).
+
+## Tools
+
+Six read-only tools. Call `asusrouter_get_status` first. Every payload carries `system` (the label), `generated_at`,
+and `stale`; when the router could not be read and the last good answer is served instead, `stale` is true with
+`age_seconds` and `stale_reason`. MACs are uppercase with colons. A field the router does not report is `null`, never a
+guess.
+
+The examples below are real output from the simulator (`mcp-server-asusrouter sim`, serving the sanitised fixtures),
+called over stdio. Long lists are cut, and each cut says so. The simulator speaks plain HTTP on loopback, so these
+statuses carry the `insecure_http` warning that a real, pinned setup does not.
+
+### asusrouter_get_status
+
+Router model, firmware, uptime, CPU and RAM use, whether the WAN is up, how many AiMesh nodes are `online`, `stale`,
+or `offline`, client counts (wired, and wireless by band), `warnings`, and `capabilities` and `limitations`. Warning
+codes: `stale_node`, `node_offline`, `firmware_update`, `wan_down`, `insecure_http`, `data_stale`.
+
+On the `healthy` profile (the node has an update waiting, hence the `firmware_update` warning):
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:13Z",
+  "stale": false,
+  "status": "ok",
+  "problems": [],
+  "model": "ZenWiFi BT8",
+  "firmware": "3.0.0.6.102_58601-gbeaed27_514-g99923_M7EE",
+  "uptime_seconds": 2898477,
+  "cpu_percent": 31.0,
+  "ram_percent": 57.5,
+  "wan_up": true,
+  "nodes": {
+    "online": 1,
+    "stale": 0,
+    "offline": 0
+  },
+  "clients": {
+    "online": 46,
+    "wired": 15,
+    "wireless": {
+      "2.4GHz": 24,
+      "5GHz": 6,
+      "6GHz": 1
+    }
+  },
+  "warnings": [
+    {
+      "code": "firmware_update",
+      "message": "A firmware update is available for node node-1 (AA:BB:CC:00:00:02): 3.0.0.6.102_58395-g61d1716_553-g86403_Q7PA to 3.0.0.6.102_58396-g6c64ce0_553-g86403."
+    },
+    {
+      "code": "insecure_http",
+      "message": "The router is read over plain HTTP: credentials and data cross the network unprotected."
+    }
+  ],
+  "capabilities": [
+    "clients",
+    "topology",
+    "wan",
+    "wifi",
+    "firmware"
+  ],
+  "limitations": [
+    "read-only: nothing here changes the router",
+    "cpu_percent is the share of CPU time used since the router booted (the router reports running totals), not the current load",
+    "clients behind an unmanaged switch are credited to the router, which is where the router sees them",
+    "AiMesh nodes are not counted as clients, and a client the router lists as both wired and wireless is counted once, as wireless",
+    "a node is stale when the router reports it offline yet it shows signs of life; whether that matches the real fault is not yet checked on hardware",
+    "WAN addresses are hidden (set ASUSROUTER_SHOW_WAN_ADDRESSES=true to show them)"
+  ]
+}
+```
+
+On the `stale_node` profile, the router reports the node offline while it is plainly alive. Only `nodes` and
+`warnings` are shown; the other keys are as above:
+
+```json
+{
+  "nodes": {
+    "online": 0,
+    "stale": 1,
+    "offline": 0
+  },
+  "warnings": [
+    {
+      "code": "stale_node",
+      "message": "The router reports node node-1 (AA:BB:CC:00:00:02) offline, but it shows signs of life (port_link_up, clients_attached, port_labels_blank). Its management services may be stuck."
+    },
+    {
+      "code": "insecure_http",
+      "message": "The router is read over plain HTTP: credentials and data cross the network unprotected."
+    }
+  ]
+}
+```
+
+Unconfigured, it still answers (as a result, not an error), so you can see what is missing:
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:41Z",
+  "stale": false,
+  "status": "not_configured",
+  "problems": [
+    "ASUSROUTER_HOST",
+    "ASUSROUTER_USERNAME",
+    "ASUSROUTER_PASSWORD",
+    "ASUSROUTER_TLS_SHA256"
+  ],
+  "hint": "Set these environment variables: ASUSROUTER_HOST, ASUSROUTER_USERNAME, ASUSROUTER_PASSWORD, ASUSROUTER_TLS_SHA256"
+}
+```
+
+Every other tool is an error in that state: `not_configured: Not configured: set ASUSROUTER_HOST, ...`.
+
+### asusrouter_list_clients
+
+Who is on the network and where they are attached. Arguments, all optional:
+
+| Argument | Meaning |
+|---|---|
+| `node` | Only clients attached to this node: its MAC or its label. |
+| `connection` | `wired`, `wireless`, `2.4GHz`, `5GHz`, or `6GHz`. |
+| `online` | `true` (the default) for connected clients, `false` for offline ones, `null` for both. |
+| `query` | Case-insensitive text to find in a name, nickname, vendor, IP, or MAC. |
+
+Each row has the name and where it came from (`name_source`: `nickname`, `dhcp`, `vendor`, or `mac`), the router's
+own nickname, DHCP name, and vendor fields, the node it is attached to, the band, whether it is a guest, and for
+wireless clients the signal and time connected. The name is the nickname, then the DHCP name unless it only repeats
+the vendor, then the vendor, then the MAC. Offline clients have no node or band. The `healthy` profile has 55 clients;
+three rows are shown (a guest on 2.4 GHz, a 6 GHz client with no vendor, and a wired client), and 52 are cut:
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:13Z",
+  "stale": false,
+  "count": 55,
+  "clients": [
+    {
+      "mac": "AA:BB:CC:00:00:25",
+      "ip": "192.0.2.60",
+      "name": "client-33",
+      "name_source": "dhcp",
+      "nickname": null,
+      "dhcp_name": "client-33",
+      "vendor": "Espressif Inc.",
+      "device_type": "0",
+      "online": true,
+      "connection": "wireless",
+      "band": "2.4GHz",
+      "node_mac": "AA:BB:CC:00:00:01",
+      "node_label": "AA:BB:CC:00:00:01",
+      "guest": true,
+      "rssi": -48,
+      "rx_rate": 54.0,
+      "tx_rate": 72.0,
+      "connected_seconds": 556771
+    },
+    {
+      "mac": "AA:BB:CC:00:00:14",
+      "ip": "192.0.2.23",
+      "name": "client-18",
+      "name_source": "dhcp",
+      "nickname": null,
+      "dhcp_name": "client-18",
+      "vendor": null,
+      "device_type": "6",
+      "online": true,
+      "connection": "wireless",
+      "band": "6GHz",
+      "node_mac": "AA:BB:CC:00:00:01",
+      "node_label": "AA:BB:CC:00:00:01",
+      "guest": false,
+      "rssi": -82,
+      "rx_rate": 432.0,
+      "tx_rate": 864.0,
+      "connected_seconds": 6864
+    },
+    {
+      "mac": "AA:BB:CC:00:00:18",
+      "ip": "192.0.2.55",
+      "name": "client-20",
+      "name_source": "nickname",
+      "nickname": "client-20",
+      "dhcp_name": "client-20",
+      "vendor": "IEEE Registration Authority",
+      "device_type": "0",
+      "online": true,
+      "connection": "wired",
+      "band": null,
+      "node_mac": "AA:BB:CC:00:00:01",
+      "node_label": "AA:BB:CC:00:00:01",
+      "guest": false,
+      "rssi": null,
+      "rx_rate": null,
+      "tx_rate": null,
+      "connected_seconds": null
+    }
+  ]
+}
+```
+
+### asusrouter_get_topology
+
+The router and each AiMesh node: `state` (`online`, `stale`, or `offline`) with `state_evidence`, `backhaul`, ports with
+link state and rate, and client counts. The router comes first. A node is `stale` when the router reports it offline
+but a port link is up on it or clients are attached under it: it is probably alive with its management services
+stuck. A node the router reports offline with no sign of life is `offline`, never `stale`. Blank port labels are
+recorded as evidence but never make a node stale on their own.
+
+This is the `stale_node` profile, which is where the evidence shows (the router's three other ports are cut):
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:14Z",
+  "stale": false,
+  "nodes": [
+    {
+      "mac": "AA:BB:CC:00:00:01",
+      "label": "AA:BB:CC:00:00:01",
+      "model": "ZenWiFi BT8",
+      "firmware": "3.0.0.6.102_58601-gbeaed27_514-g99923_M7EE",
+      "role": "router",
+      "router_reports_online": true,
+      "state": "online",
+      "state_evidence": [],
+      "backhaul": null,
+      "re_path": "0",
+      "ports": [
+        {
+          "port": "W0",
+          "label": "2.5G WAN",
+          "up": true,
+          "link_rate_mbps": 2500
+        },
+        {
+          "port": "L1",
+          "label": "LAN1",
+          "up": true,
+          "link_rate_mbps": 1000
+        }
+      ],
+      "client_counts": {
+        "wired": 23,
+        "wireless": {
+          "2.4GHz": 18,
+          "5GHz": 4,
+          "6GHz": 1
+        },
+        "total": 46
+      }
+    },
+    {
+      "mac": "AA:BB:CC:00:00:02",
+      "label": "node-1",
+      "model": "ZenWiFi BD5",
+      "firmware": "3.0.0.6.102_58395-g61d1716_553-g86403_Q7PA",
+      "role": "node",
+      "router_reports_online": false,
+      "state": "stale",
+      "state_evidence": [
+        "port_link_up",
+        "clients_attached",
+        "port_labels_blank"
+      ],
+      "backhaul": "unknown",
+      "re_path": "0",
+      "ports": [
+        {
+          "port": "W0",
+          "label": null,
+          "up": false,
+          "link_rate_mbps": 0
+        },
+        {
+          "port": "L1",
+          "label": null,
+          "up": true,
+          "link_rate_mbps": 1000
+        }
+      ],
+      "client_counts": {
+        "wired": 0,
+        "wireless": {
+          "2.4GHz": 4,
+          "5GHz": 3,
+          "6GHz": 0
+        },
+        "total": 7
+      }
+    }
+  ]
+}
+```
+
+`backhaul` is `ethernet` for a healthy wired node, a band when the router names a parent on one, and `unknown`
+otherwise. `re_path` is the raw value it was read from. For the stuck node above it is `unknown`: when the router
+stops reporting, so does the server.
+
+### asusrouter_get_wan
+
+Link and internet state, connection type (`dhcp`, `static`, `pppoe`, `pptp`, or `unknown`), the WAN unit in use, the
+router's uptime, and whether an address is held. `ip`, `gateway`, and `dns` appear only with
+`ASUSROUTER_SHOW_WAN_ADDRESSES=true`.
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:13Z",
+  "stale": false,
+  "link_up": true,
+  "internet_up": true,
+  "connection_type": "dhcp",
+  "wan_unit": 0,
+  "uptime_seconds": 2898477,
+  "address_present": true
+}
+```
+
+### asusrouter_get_wifi
+
+Per radio: interface, band (from the router's `nband`, never from the interface name or position), enabled, SSID,
+hidden, channel, width, security mode, and client count. Then the guest networks: slot, band, enabled, SSID, LAN access,
+and expiry. Never a password or key. On an AiMesh router the radio's base network is the hidden backhaul network, so
+`ssid` is that and `fronthaul_ssid` is the name your devices see ([AR-013](#what-is-not-yet-confirmed)). `width` is the
+router's own code, not megahertz, and `channel` is `null` when set to auto. Two of the six guest slots are shown (four cut):
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:13Z",
+  "stale": false,
+  "radios": [
+    {
+      "interface": "ra0",
+      "band": "2.4GHz",
+      "enabled": true,
+      "ssid": "example-ssid-9",
+      "hidden": true,
+      "fronthaul_ssid": "example-ssid-1",
+      "channel": 6,
+      "width": "2",
+      "security": "psk2sae",
+      "clients": 23
+    },
+    {
+      "interface": "rai0",
+      "band": "5GHz",
+      "enabled": true,
+      "ssid": "example-ssid-9",
+      "hidden": true,
+      "fronthaul_ssid": "example-ssid-4",
+      "channel": 149,
+      "width": "1",
+      "security": "psk2sae",
+      "clients": 6
+    },
+    {
+      "interface": "rax0",
+      "band": "6GHz",
+      "enabled": true,
+      "ssid": "example-ssid-9",
+      "hidden": true,
+      "fronthaul_ssid": "example-ssid-6",
+      "channel": null,
+      "width": "1",
+      "security": "sae",
+      "clients": 1
+    }
+  ],
+  "guest_networks": [
+    {
+      "index": 2,
+      "band": "2.4GHz",
+      "enabled": true,
+      "ssid": "example-ssid-2",
+      "lan_access": false,
+      "expires": null
+    },
+    {
+      "index": 3,
+      "band": "2.4GHz",
+      "enabled": false,
+      "ssid": "example-ssid-3",
+      "lan_access": false,
+      "expires": null
+    }
+  ]
+}
+```
+
+### asusrouter_get_firmware
+
+Per node, the router first: model, current version, `update_available`, and `latest` when there is a newer build. Then
+`last_check_state` (`no_update`, `update_available`, `update_required`, or `checking`), which is the router's own last
+check. It never asks the router to check: that is a write. Results are cached for up to an hour.
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-04T07:38:13Z",
+  "stale": false,
+  "nodes": [
+    {
+      "mac": "AA:BB:CC:00:00:01",
+      "label": "AA:BB:CC:00:00:01",
+      "model": "ZenWiFi BT8",
+      "current": "3.0.0.6.102_58601-gbeaed27_514-g99923_M7EE",
+      "update_available": false,
+      "latest": null
+    },
+    {
+      "mac": "AA:BB:CC:00:00:02",
+      "label": "node-1",
+      "model": "ZenWiFi BD5",
+      "current": "3.0.0.6.102_58395-g61d1716_553-g86403_Q7PA",
+      "update_available": true,
+      "latest": "3.0.0.6.102_58396-g6c64ce0_553-g86403"
+    }
+  ],
+  "last_check_state": "no_update"
+}
+```
+
+`update_available` is `null` when the router does not say. That is the case for a node it reports offline, because a
+stuck node stops reporting a newer version and its silence is not "up to date". The `stale_node` profile, with the
+router's row cut:
+
+```json
+{
+  "nodes": [
+    {
+      "mac": "AA:BB:CC:00:00:02",
+      "label": "node-1",
+      "model": "ZenWiFi BD5",
+      "current": "3.0.0.6.102_58395-g61d1716_553-g86403_Q7PA",
+      "update_available": null,
+      "latest": null
+    }
+  ],
+  "last_check_state": "no_update"
+}
+```
+
+### Errors
+
+Errors are one line, led by a stable code: `not_configured`, `unreachable`, `tls_mismatch`, `credentials_refused`,
+`locked_out` (with seconds), `captcha_required`, `reset_required`, `parse_failed` (with the endpoint), `backing_off`
+(with seconds), and `not_allowed`. They carry no response body, credential, or token. Where the router can be reached
+at all, a tool serves the last good answer marked `stale` instead of failing.
+
+## Try it without a router
+
+`sim` runs the real server against a fake router on `127.0.0.1` that serves the sanitised fixtures, so you can see
+every payload with no hardware. It speaks plain HTTP on loopback and never contacts anything else:
+
+```sh
+mcp-server-asusrouter sim                         # the healthy mesh, over stdio
+mcp-server-asusrouter sim --profile stale_node    # the node the router reports offline while it is alive
+mcp-server-asusrouter sim --http                  # the same over HTTP
+```
+
+Point an MCP client at it exactly as you would at the real server. To drive it from a script, `scripts/smoke_stdio.py`
+shows the exchange (initialize, list the tools, call one) in standard-library Python.
+
+## Safety model
+
+- **Read-only by construction.** The client has no write method. There is no `apply.cgi`, `applyapp.cgi`,
+  `netool.cgi`, `set_ledg.cgi`, or diagnostic path in the code, and a test scans the source for them.
+- **An allowlist is the only door.** Every request is built through one check: an endpoint on the read list, `appGet.cgi`
+  hook functions on the read list, `nvram_get` keys on the read list, and hook arguments that are bare identifiers.
+  Anything else raises before a socket is opened. Widening it takes a test and a spec reference in the same commit.
+- **The `asusrouter` library only parses.** Its connection object writes to the router on its own (it restores LED
+  state, probes ping and traceroute endpoints, and falls back to HTTP), so it is never constructed. Only its response
+  readers are used, in one file, and a test enforces that.
+- **Pinned TLS, no fallback.** HTTPS with the certificate's SHA-256 checked in the handshake. There is no HTTP fallback
+  and no upgrade dance; plain HTTP happens only with `ASUSROUTER_ALLOW_INSECURE_HTTP=true`, and the status warns while
+  it is on.
+- **Secrets are never requested.** Any key matching `psk`, `passwd`, `password`, `_key`, `radius_key`, `secret`,
+  `token`, `cookie`, `wpa_`, `serial_no`, or `http_username` is kept off the allowlist and dropped from any parsed
+  response before it reaches the cache. A Wi-Fi password, a RADIUS key, or the admin login never appears in a
+  response, a log line, a fixture, or an error. This is not configurable.
+- **Redaction in tiers.** (1) Secrets: never, as above. (2) WAN identity (IP, gateway, DNS): hidden unless
+  `ASUSROUTER_SHOW_WAN_ADDRESSES=true`. (3) Client and node data (MACs, LAN addresses, names, node aliases, SSIDs):
+  shown, because that is the purpose. Logs name endpoints, durations, counts, and error codes, never bodies, and mask
+  addresses and MACs unless you ask otherwise.
+- **Polite to the router.** One session, created on the first call and logged out on shutdown. An expired session
+  (the router answers with a JSON error or a login page) gets one re-login and one retry, shared by concurrent calls.
+  After a failure it backs off from 30 seconds, doubling to 15 minutes, serving the last good answer meanwhile. It
+  stops for good on refused credentials, a captcha, or a required password reset, until restart with new settings;
+  it waits out a lockout; and it logs in at most 6 times an hour whatever happens.
+- **Cached, so the router is not hammered.** Clients, status, and WAN for 30 seconds; topology for 60 seconds; Wi-Fi
+  for 5 minutes; firmware for an hour. Concurrent calls share one fetch.
+- **Callers are tiered.** Every tool is `read`. Over HTTP, an automated caller is admitted only as a listed Access service
+  token, and only for the tiers it is allowed ([What each caller may do](#what-each-caller-may-do)).
+
+## Known limits
+
+What the server cannot tell you, or tells you with a caveat. Nothing here is guessed: where the router does not say,
+the field is `null` or `unknown`.
+
+- **Backhaul is known only for ethernet.** A node with `re_path` 16 and no wireless parent is reported `ethernet`. Any
+  other value is `unknown` with the raw `re_path`, because no other value has been seen ([AR-001](#what-is-not-yet-confirmed)).
+- **Wired clients behind an unmanaged switch are credited to the router.** The router sees them on its own segment,
+  which is the truth at layer 2, but it is not the room they are in. Where a client is attached is worked out from the
+  router's lists and the client's own record, and where those disagree the record wins ([AR-011](#what-is-not-yet-confirmed)).
+- **The stale-node check is a heuristic.** It rests on one observation of one stuck node ([AR-002](#what-is-not-yet-confirmed)).
+  A node that is stale in a way that shows neither a port link nor attached clients reads as `offline`.
+- **Wi-Fi: base network versus the network you see.** On an AiMesh router the radio's `ssid` is the hidden backhaul
+  network; `fronthaul_ssid` is the one devices join, and a guest slot whose SSID is that network is the main network and
+  is left out of `guest_networks` ([AR-013](#what-is-not-yet-confirmed)). `clients` per radio counts attachments to the router
+  node itself, so it is `null` where two radios share a band, and it excludes clients on other nodes.
+- **`width` is the router's own code**, not megahertz, and `channel` is `null` for auto ([AR-014](#what-is-not-yet-confirmed)).
+- **`cpu_percent` is an average since boot.** The router reports running totals, not the current load, and one reading
+  cannot give a rate. `ram_percent` is current.
+- **WAN uptime is not reported.** `uptime_seconds` in `asusrouter_get_wan` is the router's time since boot, not how long
+  the WAN has been connected. What a down, connecting, or failed-over WAN looks like was never captured, so `link_up`
+  and `internet_up` follow the library's reading of the values ([AR-009](#what-is-not-yet-confirmed)).
+- **Client link rates have no unit.** `rx_rate` and `tx_rate` pass the router's `curRx` and `curTx` through; their unit and
+  whose direction they are is not known ([AR-012](#what-is-not-yet-confirmed)).
+- **Firmware availability for a node comes from its own record.** The router's update check speaks only for the router
+  ([AR-007](#what-is-not-yet-confirmed), [AR-010](#what-is-not-yet-confirmed)). An offline node's is `null`.
+- **Client counts differ between tools.** `asusrouter_get_status` leaves AiMesh nodes out of the counts and counts a
+  client the router lists as both wired and wireless once, as wireless. `asusrouter_get_topology` reports what the
+  router lists under each node, which includes the node itself where the router sees it on a wired port (on the
+  `healthy` profile the router's 17 wired entries include the node). `asusrouter_list_clients` also includes online
+  wired clients that the router lists under no node, credited to the router ([AR-011](#what-is-not-yet-confirmed)):
+  on the `healthy` profile the status says 46 clients are online (15 wired) and the list has 55 (23 wired).
+- **Answers can be up to an hour old** (firmware), and are marked `stale` when they are older than the cache allows
+  because the router could not be read.
+- **One router system per instance.** For a second router, run a second instance with its own label.
+- **The admin account is the only account stock firmware offers.** The server only reads, but the login it holds could do
+  more; treat its env file accordingly.
+
+## What is not yet confirmed
+
+Every router behaviour the server relies on and has not seen confirmed is in a registry (`src/asusrouter_mcp/assumptions.py`),
+cited in the code where it is relied on, and checked by a test that fails if the registry and the code drift apart. All
+of them are `simulator-only`: the one capture they came from is one observation of one pair of devices, and nothing is
+marked verified until the hardware pass records a result. Confidence is about the claim, not the code.
+
+| Id | What the server assumes | Confidence |
+|---|---|---|
+| AR-001 | `re_path` 16 with no wireless parent fields means ethernet backhaul. | medium |
+| AR-002 | A node reported offline with a port link up, or clients attached under it, is alive with its management services down (stale), not powered off. | medium |
+| AR-003 | `wl{n}_nband` gives a radio's true band: 2 is 2.4 GHz, 1 is 5 GHz, 4 is 6 GHz. | medium |
+| AR-004 | `isGN` identifies guest clients; the connection-key suffix does not. | medium |
+| AR-005 | An API session coexists with web UI and ASUS app sessions, in both directions. | medium |
+| AR-006 | The router regenerates its HTTPS certificate on a firmware update, so the pin needs refreshing. | low |
+| AR-007 | A node's `newfwver` and `detect_firmware.asp` agree on whether an update is available. | low |
+| AR-008 | The AiMesh node list puts the router first (used only when no MAC names the router). | low |
+| AR-009 | `link_wan` 1 is the WAN port link up, `link_internet` 2 is the internet reachable, and `get_wan_unit` names the unit in use. | medium |
+| AR-010 | In `detect_firmware.asp`, `webs_state_flag` 0 means no update and non-zero means one is on offer. | low |
+| AR-011 | How a client's node and wired or wireless attachment is resolved, including wired clients behind a switch being the router's. | low |
+| AR-012 | `curRx` and `curTx` are the wireless link's current rates, unit and direction unknown. | low |
+| AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium |
+| AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low |
+
+A hardware checklist follows this release, each step naming the id it settles. If you run any of it against your own
+router, a report is the most useful contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## What it will never do
+
+At any version, in any configuration: **flash firmware, factory reset the router, rebuild AiMesh or remove a node, or
+change the admin credentials.** They have no code path, and a test checks that their names appear nowhere in the
+source.
+
+Also not in this server, by design and not just for now: SSH or telnet access, raw NVRAM reads, writes, or passthrough,
+command passthrough, MQTT or any other push channel, a plain JSON HTTP API beside MCP, multiple independent routers in
+one instance, and automatic remediation (for example rebooting a stuck node on a schedule). If you want the last one,
+build it outside the server. See [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md) for each and why.
+
+### Version 2, held
+
+Writes are designed (the design is in `docs/specs/`) and held until after the hardware pass and the owner's go-ahead.
+They would be opt-in behind `ASUSROUTER_ENABLE_WRITES`, each one a named action with fixed parameters, previewed and then
+confirmed with a single-use token, and read back after: block or unblock a client, a guest network on or off, LEDs, a
+port forward, and a reboot of the router or one node (which needs a second flag). Until then none of it exists, and the
+settings are ignored.
+
+## Deploy
+
+The primary deploy is `deploy/alpine/` (see [Install](#install)). Two optional variants:
+
+### Deployed on every merge (optional)
 
 `deploy/app.toml` is the manifest for [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release
 mode, which deploys every merge to `main` whose checks passed and puts the previous release back if
@@ -30,7 +892,7 @@ The CI `release` job (`deploy/release/rehearse.sh`) runs that adoption with the 
 `alpine:3.24` container, then a deploy of a second commit, and a deploy of a commit that cannot start,
 which must end with the previous release running again.
 
-## In a container (optional)
+### In a container (optional)
 
 The primary deploy is `deploy/alpine/` (an OpenRC service). `deploy/docker/Dockerfile` builds a non-root image
 (user 10001) instead. v1 keeps nothing on disk, so there is no volume. Put the `ASUSROUTER_*` settings in a file of
