@@ -18,8 +18,8 @@ SMOKE_SIM_PROFILE="${SMOKE_SIM_PROFILE:-healthy}"
 SIM_PORT=18443
 case "$SMOKE_ROUTER" in
 sim)
-	# What a configured server's status tool answers. The read tools will change it (plan Task 5).
-	default_status=not_implemented
+	# What a configured server's status tool answers: "ok" once it has read the router (here the simulator).
+	default_status=ok
 	default_problems=''
 	;;
 *)

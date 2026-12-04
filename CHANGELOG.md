@@ -29,6 +29,7 @@
 - `asusrouter_get_firmware`: per node (router first), the model, current version, whether an update is available (null when the router does not say, as for an offline node), and the newer version when there is one, plus the router's last check state; it never asks the router to check.
 - `asusrouter_list_clients`: who is on the network and where they are attached, with the name and where it came from, node, band, guest flag, signal, and time connected, filtered by node, connection, online state, or a text query.
 - `asusrouter_get_wifi`: per radio the band (from `nband`), interface, enabled, SSID, hidden, channel, width, security mode, and client count, plus the guest networks with LAN access and expiry; a radio the router does not name a band for is left out, and no key or password is ever returned.
+- `asusrouter_get_status`: router model, firmware, uptime, CPU and RAM use, WAN state, AiMesh node counts by state, client counts, and warnings (stale or offline node, firmware update, WAN down, insecure HTTP, stale data); without configuration it still answers `not_configured` and names the missing variables.
 
 ### Changed
 
