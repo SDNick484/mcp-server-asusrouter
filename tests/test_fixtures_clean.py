@@ -8,7 +8,9 @@ public. This checks their structure, not a list of real values (which must never
   ``0.0.0.0``, loopback, or a ``255.x`` mask; the identity hook's ``firmver`` is a dotted version, not an address,
 - every IPv6 address is in 2001:db8::/32,
 - no key the deny rule matches carries a value,
-- names, SSIDs, node aliases, and the DDNS hostname are the sanitiser's placeholders.
+- names, SSIDs, node aliases, and the DDNS hostname are the sanitiser's placeholders,
+- every client vendor is ``Vendor N`` (or empty), and so is any client name that is not ``client-NN``: the vendor
+  strings of a household's devices sketch its device inventory, so none may reach the repo.
 """
 
 from __future__ import annotations
@@ -28,7 +30,11 @@ MAC_RE = re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})
 IPV4_RE = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)")
 IPV6_RE = re.compile(r"(?<![0-9A-Fa-f:])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7})(?![0-9A-Fa-f:])")
 FIRMVER = re.compile(r'"firmver"\s*:\s*"\d+(?:\.\d+){3}"')
+JSON_STRING_PAIR = re.compile(r'"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"')
 JSON_PAIR = re.compile(r'"((?:[^"\\]|\\.)*)"\s*:\s*("(?:[^"\\]|\\.)*"|null|true|false|-?\d[\d.eE+-]*|[\[{])')
+VENDOR_PLACEHOLDER = re.compile(r"Vendor \d+")
+CLIENT_PLACEHOLDER = re.compile(r"client-\d{2}")
+VENDOR_KEYS = ("vendor", "name", "nickName")
 DOC_NETWORKS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
 
 
@@ -61,6 +67,19 @@ def secret_shaped_keys(text: str) -> list[str]:
     return [key for key, value in JSON_PAIR.findall(text) if SECRET_KEY.search(key) and value not in ('""', "null")]
 
 
+def non_placeholder_vendor_values(text: str) -> list[str]:
+    """Counts only: the keys (never the values) of ``vendor``, ``name``, and ``nickName`` strings that are neither
+    empty, a ``Vendor N`` placeholder, nor (for a name) ``client-NN``."""
+    bad = []
+    for key, value in JSON_STRING_PAIR.findall(text):
+        if key not in VENDOR_KEYS or value == "":
+            continue
+        if VENDOR_PLACEHOLDER.fullmatch(value) or (key != "vendor" and CLIENT_PLACEHOLDER.fullmatch(value)):
+            continue
+        bad.append(key)
+    return bad
+
+
 def test_every_set_has_every_file():
     for set_name in SETS:
         assert sorted(p.name for p in (FIXTURES / set_name).iterdir()) == sorted(FILES)
@@ -74,6 +93,7 @@ def test_fixture_clean(path: Path):
     assert not [ip for ip in IPV4_RE.findall(FIRMVER.sub("", text)) if not in_doc_ranges(ip)]
     assert not ipv6_outside_doc_range(text)
     assert not secret_shaped_keys(text)
+    assert not non_placeholder_vendor_values(text)
 
 
 def test_the_lint_catches_what_it_should():
@@ -84,16 +104,28 @@ def test_the_lint_catches_what_it_should():
     assert ipv6_outside_doc_range('"wlConnectTime": "10:23:27"') == []
     assert secret_shaped_keys('{"wl0_wpa_psk":"hunter2","wl0_ssid":"x"}') == ["wl0_wpa_psk"]
     assert secret_shaped_keys('{"serial_no": "", "token": null}') == []
+    assert non_placeholder_vendor_values('{"vendor": "Acme Corp", "name": "Acme Corp", "nickName": "Den TV"}') == [
+        "vendor",
+        "name",
+        "nickName",
+    ]
+    assert non_placeholder_vendor_values('{"vendor": "Vendor 12", "name": "client-03", "nickName": ""}') == []
+    assert non_placeholder_vendor_values('{"vendor": "client-03", "name": "vendor 1", "model_name": "BT8"}') == [
+        "vendor",
+        "name",
+    ]
 
 
 @pytest.mark.parametrize("set_name", SETS)
-def test_client_names_are_placeholders_or_vendor_strings(set_name):
+def test_client_names_and_vendors_are_placeholders(set_name):
     records = bundle(set_name).update_clients
-    vendors = {r["vendor"] for r in records.values() if r.get("vendor")}
+    assert any(r.get("vendor") for r in records.values())  # the check below is not vacuous
     for record in records.values():
+        vendor = record.get("vendor") or ""
+        assert vendor == "" or VENDOR_PLACEHOLDER.fullmatch(vendor)
         for key in ("name", "nickName"):
             value = record.get(key) or ""
-            assert value == "" or re.fullmatch(r"client-\d{2}", value) or value in vendors, key
+            assert value == "" or CLIENT_PLACEHOLDER.fullmatch(value) or VENDOR_PLACEHOLDER.fullmatch(value), key
 
 
 @pytest.mark.parametrize("set_name", SETS)
