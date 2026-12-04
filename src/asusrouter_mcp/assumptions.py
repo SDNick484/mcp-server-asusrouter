@@ -123,6 +123,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "clients). The library and the router's UI were not consulted for the unit.",
         "low",
     ),
+    Assumption(
+        "AR-013",
+        "On an AiMesh router, wl{n} is the hidden backhaul network and wl{n}.1 is the network clients see, which "
+        "the router node's ap*_ssid_fh in onboarding also names; wl_ifnames lists the interfaces in radio unit "
+        "order.",
+        "Phase 0 captures: wl{n}_closed is 1 and wl{n}_ssid equals the node's backhaul ap*_ssid; wl{n}.1_ssid "
+        "equals ap*_ssid_fh and the SSID the main-network clients (sdn_type MAINFH) report; the guest clients "
+        "(isGN 2) report the SSID of slot 2. wl_ifnames reads ra0 rai0 rax0 for units 0 to 2, matching nband 2, 1, 4.",
+        "medium",
+    ),
+    Assumption(
+        "AR-014",
+        "Raw radio settings read as follows: wl{n}_bw is the router's own width code (not translated to MHz); "
+        "wl{n}_channel 0 is auto; wl{n}.{m}_expire is seconds, 0 meaning no expiry; wl{n}.{m}_lanaccess on means "
+        "the guest network can reach the LAN; clients per band are the router node's own attachments under the "
+        "2G, 5G, and 6G connection keys, with the router first in the onboarding node list.",
+        "Phase 0 captures show bw 2 on 2.4 GHz and 1 on 5 and 6 GHz, channel 0 on 6 GHz, and expire 0 and "
+        "lanaccess off on every slot; no non-zero expiry or lanaccess on has been seen. The rest follows ASUSWRT "
+        "convention and the shape of get_allclientlist.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)

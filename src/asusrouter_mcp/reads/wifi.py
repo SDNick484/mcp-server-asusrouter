@@ -6,19 +6,22 @@ What the router reports, and what is derived from it:
 - A radio is ``wl{n}`` for n in 0..3. It is listed only when the router gives it a ``nband``: an empty one (the
   fourth radio on a three-radio router) means there is no such radio, and its guest slots are left out too. The
   band comes from ``nband`` alone (ASSUMPTION AR-003), never from the radio's index or interface name.
-- ``interface`` is the n-th name in ``wl_ifnames``; ``None`` when the list is shorter.
+- ``interface`` is the n-th name in ``wl_ifnames`` (unit order, ASSUMPTION AR-013); ``None`` when the list is
+  shorter.
 - ``enabled``, ``hidden``, ``channel``, ``width``, ``security``, and ``ssid`` are the router's own settings for the
   radio's base network, passed through. ``channel`` is the configured channel (``None`` when set to auto, ``0``).
-  ``width`` is the router's ``wl{n}_bw`` code, not translated to MHz (its meaning has not been confirmed on
-  hardware). ``security`` is ``wl{n}_auth_mode_x`` (``psk2sae``, ``sae``, ``open``, ``owe``, ...), never a key.
+  ``width`` is the router's ``wl{n}_bw`` code, not translated to MHz (ASSUMPTION AR-014). ``security`` is
+  ``wl{n}_auth_mode_x`` (``psk2sae``, ``sae``, ``open``, ``owe``, ...), never a key.
 - On an AiMesh router the base network ``wl{n}`` is the hidden backhaul network, and the SSID clients see is the
-  router node's ``ap*_ssid_fh`` in onboarding. It is reported as ``fronthaul_ssid`` (``None`` when onboarding does
-  not name one). That is also why slot 1 on such a router is not a guest network: a ``wl{n}.{m}`` slot whose SSID is
-  its band's fronthaul SSID is the main network and is left out of ``guest_networks``. With no fronthaul SSID from
-  the router, nothing says so, and every slot is listed. Unconfirmed on hardware: the main network on the second
-  and third slots, and a router whose guest slots use other numbers.
-- ``clients`` counts the clients attached to the router node (the first node) over the radio's band, guest networks
-  included. The router counts per band, not per radio, so a band with two radios gives ``None`` for both.
+  router node's ``ap*_ssid_fh`` in onboarding (ASSUMPTION AR-013). It is reported as ``fronthaul_ssid`` (``None``
+  when onboarding does not name one), a field beyond the spec's list. That is also why slot 1 on such a router is
+  not a guest network: a ``wl{n}.{m}`` slot whose SSID is its band's fronthaul SSID is the main network and is left
+  out of ``guest_networks``. With no fronthaul SSID from the router, nothing says so, and every slot is listed.
+- A guest row's ``expires`` is the slot's ``expire`` in seconds (``None`` for 0) and ``lan_access`` its
+  ``lanaccess`` (ASSUMPTION AR-014).
+- ``clients`` counts the clients attached to the router node (the first node) over the radio's band, guest
+  networks included (ASSUMPTION AR-014). The router counts per band, not per radio, so a band with two radios gives
+  ``None`` for both.
 """
 
 from __future__ import annotations
@@ -105,7 +108,7 @@ async def build_wifi(data: RouterData, config: Config) -> WifiPayload:
     groups, fresh = await data.fetch("wifi")
     wlan: Mapping[str, Any] = groups["hook_wlan"]
     onboarding: Mapping[str, Any] = groups["onboarding"]
-    router = _router_node(onboarding)
+    router = _router_node(onboarding)  # ASSUMPTION AR-014: the router is the first node
     interfaces = _text(wlan, "wl_ifnames").split()
 
     # The radios the router names a band for (ASSUMPTION AR-003), in unit order.
@@ -132,7 +135,7 @@ async def build_wifi(data: RouterData, config: Config) -> WifiPayload:
                 "hidden": _on_off(wlan, f"wl{n}_closed"),
                 "fronthaul_ssid": fronthaul.get(band) if alone and band is not None else None,
                 "channel": _positive(wlan, f"wl{n}_channel"),
-                "width": _text(wlan, f"wl{n}_bw") or None,
+                "width": _text(wlan, f"wl{n}_bw") or None,  # ASSUMPTION AR-014: the router's code
                 "security": _text(wlan, f"wl{n}_auth_mode_x") or None,
                 "clients": _clients_on(onboarding, router, band) if alone and band is not None and router else None,
             }
@@ -142,7 +145,7 @@ async def build_wifi(data: RouterData, config: Config) -> WifiPayload:
             ssid = _text(wlan, prefix + "ssid")
             if not ssid and not _text(wlan, prefix + "bss_enabled"):
                 continue  # the router reports nothing for this slot
-            if band is not None and ssid and ssid == fronthaul.get(band):
+            if band is not None and ssid and ssid == fronthaul.get(band):  # ASSUMPTION AR-013
                 continue  # the main network, not a guest network
             guests.append(
                 {
