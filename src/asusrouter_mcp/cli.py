@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import logging
 import os
 import sys
 
 from . import __version__, logsafe, remote
-from .config import DEFAULT_HTTP_PATH, DEFAULT_HTTP_PORT, load_config
+from .config import DEFAULT_HTTP_PATH, DEFAULT_HTTP_PORT, Config, load_config
+from .sim import PROFILES
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +53,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.add_argument(
         "--login", action="store_true", help="also log in with the configured credentials, then log out"
     )
-    sub.add_parser("sim", parents=[common], help="serve sanitised fixtures instead of a router (not implemented yet)")
+    p_sim = sub.add_parser(
+        "sim",
+        parents=[common],
+        help="run the server against a simulated router serving sanitised fixtures (no real router is contacted)",
+    )
+    p_sim.add_argument("--profile", choices=PROFILES, default="healthy", help="the fixture set to serve")
+    p_sim.add_argument("--transport", choices=["stdio", "http"], help="stdio (default) or http (same as --http)")
+    remote.add_http_arguments(p_sim, default_port=DEFAULT_HTTP_PORT, default_path=DEFAULT_HTTP_PATH)
     return parser
 
 
@@ -62,17 +71,18 @@ def normalize(argv: list[str]) -> list[str]:
     return list(argv)
 
 
-def _serve(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+def _serve(args: argparse.Namespace, parser: argparse.ArgumentParser, config: Config | None = None) -> int:
     if args.http and args.transport == "stdio":
         parser.error("--http and --transport stdio contradict each other")
     http = args.http or args.transport == "http"
 
-    from .server import build_server  # imported late: `doctor` and `sim` don't need the server code
+    from . import server  # imported late: `doctor` doesn't need the server code
 
-    config = load_config()
+    if config is None:
+        config = load_config()
     for name in config.problems:
         log.warning("Config: %s is missing or malformed", name)  # the name, never the value
-    mcp = build_server(config)
+    mcp = server.build_server(config)
 
     # stdio by default (the client launches us); http runs a long-lived service for an LXC behind
     # Cloudflare Access (see remote.py).
@@ -85,6 +95,34 @@ def _serve(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     else:
         mcp.run()
     return 0
+
+
+def _sim(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """The real server, pointed at a fake router on 127.0.0.1 serving a fixture profile over plain HTTP.
+
+    The ASUSROUTER_* connection settings are replaced (and their problems dropped); the rest of the environment
+    (ASUSROUTER_SHOW_WAN_ADDRESSES, ASUSROUTER_SYSTEM_LABEL, MCP_HTTP_*) applies as it does to ``serve``.
+    """
+    from .sim.fake_router import FakeRouter, SimThread
+
+    sim = SimThread(FakeRouter.with_profile(args.profile))
+    port = sim.start()
+    base = load_config()
+    config = dataclasses.replace(
+        base,
+        host="127.0.0.1",
+        port=port,
+        username=sim.router.username,
+        password=sim.router.password,
+        tls_sha256=None,
+        allow_insecure_http=True,  # sim only: the fake router speaks plain HTTP on loopback
+        problems=tuple(p for p in base.problems if not p.startswith("ASUSROUTER_")),
+    )
+    log.info("Simulated router (profile %s) on 127.0.0.1:%d", args.profile, port)
+    try:
+        return _serve(args, parser, config)
+    finally:
+        sim.stop()
 
 
 def _doctor(args: argparse.Namespace) -> int:
@@ -100,6 +138,5 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "doctor":
         return _doctor(args)
     if args.cmd == "sim":
-        print(f"mcp-server-asusrouter {args.cmd}: not implemented yet", file=sys.stderr)
-        return 2
+        return _sim(args, parser)
     return _serve(args, parser)

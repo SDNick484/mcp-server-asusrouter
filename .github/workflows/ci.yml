@@ -47,7 +47,8 @@ jobs:
   # three systems people run Claude Desktop on. The test job runs from a source checkout on Linux only, so
   # this is the one place a packaging slip or a macOS/Windows difference would show before a release.
   # No router is needed, and none is ever contacted: with nothing configured the status tool still answers,
-  # naming the missing variables. (`sim` returns 2 until the data layer lands, so it is not used here.)
+  # naming the missing variables. Then `sim` runs the same server against the simulated router (fixtures shipped
+  # in the wheel, served on 127.0.0.1), so a fixture missing from the package shows here too.
   wheel-smoke:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -74,17 +75,22 @@ jobs:
         run: |
           version=$(python -c 'import re, pathlib; print(re.search(r"__version__ = \"(.+)\"", pathlib.Path("src/asusrouter_mcp/__init__.py").read_text())[1])')
           python scripts/smoke_stdio.py --expect-version "$version" --call asusrouter_get_status -- "$BIN/mcp-server-asusrouter"
+      - name: First exchange over stdio, simulated router
+        run: |
+          version=$(python -c 'import re, pathlib; print(re.search(r"__version__ = \"(.+)\"", pathlib.Path("src/asusrouter_mcp/__init__.py").read_text())[1])')
+          python scripts/smoke_stdio.py --expect-version "$version" --call asusrouter_get_status -- "$BIN/mcp-server-asusrouter" sim --profile stale_node
 
   # A stock python:3.12-alpine container (musl, as the deployment target is), run by `docker run` steps.
   # Each step starts from the repo mounted read-only at /src. This one proves the wheel's dependencies
-  # install on musl and the server answers over stdio. The second step is the deployment itself, in a bare
-  # alpine:3 (what an LXC has): deploy/alpine/smoke-test.sh runs install.sh, re-runs it to check an upgrade keeps
-  # the env file, starts the OpenRC service, and makes an MCP exchange over HTTP. It talks to no router: with
-  # nothing configured the status tool answers not_configured. (SMOKE_ROUTER=sim switches it to the simulator
-  # once `sim` exists.)
+  # install on musl and the server answers over stdio, unconfigured and against `sim`. The other two steps are
+  # the deployment itself, in a bare alpine:3 (what an LXC has): deploy/alpine/smoke-test.sh runs install.sh,
+  # re-runs it to check an upgrade keeps the env file, starts the OpenRC service, and makes an MCP exchange
+  # over HTTP. The first run talks to no router: with nothing configured the status tool answers
+  # not_configured. The second (SMOKE_ROUTER=sim) starts a fake router on 127.0.0.1 over TLS with a throwaway
+  # certificate, pins it in the env file, checks it with `doctor --login`, and runs the same service against it.
   alpine:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck deploy/alpine/*.sh  # preinstalled on ubuntu-latest; .shellcheckrc there sets sh and the commit.sh source
@@ -96,9 +102,12 @@ jobs:
             python -m venv /tmp/v
             /tmp/v/bin/pip install --quiet /tmp/src
             /tmp/v/bin/python /src/scripts/smoke_stdio.py --expect-version "$VERSION" --call asusrouter_get_status -- /tmp/v/bin/mcp-server-asusrouter
+            /tmp/v/bin/python /src/scripts/smoke_stdio.py --expect-version "$VERSION" --call asusrouter_get_status -- /tmp/v/bin/mcp-server-asusrouter sim --profile stale_node
           '
       - name: Install as an OpenRC service, upgrade, start, and MCP exchange over HTTP
         run: docker run --rm -v "$PWD:/src:ro" alpine:3 sh /src/deploy/alpine/smoke-test.sh
+      - name: The same, with the service pinned to a simulated router over TLS
+        run: docker run --rm -v "$PWD:/src:ro" -e SMOKE_ROUTER=sim alpine:3 sh /src/deploy/alpine/smoke-test.sh
 
   # Continuous deployment (deploy/app.toml): a real ha-deploy adopts this commit over a plain install,
   # deploys a second commit, and rolls back one that cannot start, in a container of the deploy host's

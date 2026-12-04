@@ -16,24 +16,78 @@ one, falling back to the bare endpoint::
 A missing answer is a 404. Every request is recorded in ``requests``, the login included, so a test can
 check what was sent, in what order, and that nothing was sent at all.
 
+``FakeRouter.with_profile("stale_node")`` answers every source in ``data.SOURCES`` with that fixture set
+(``profile_responses``), keyed by the exact request the server sends for it. ``serve_in_thread`` runs one on its
+own event loop for the ``sim`` command, where the server runs on another.
+
 The fake knows nothing about writes: it has no handler for any write endpoint, and a request to one would
 be a 404 like any other unknown path. The client refuses such a request before a socket is touched anyway.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
 import secrets
 import ssl
+import threading
 import urllib.parse
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from importlib.resources import files
+from typing import Any, Literal
 
 from aiohttp import web
 
+from . import PROFILES
+
 USER_AGENT = "asusrouter--DUTUtil-"
+
+# The fixture file holding each source's answer (data.SOURCES names the sources).
+FIXTURE_FILES: Mapping[str, str] = {
+    "onboarding": "onboarding.txt",
+    "update_clients": "update_clients.txt",
+    "port_status": "port_status.json",
+    "firmware": "firmware.txt",
+    "devicemap": "devicemap.xml",
+    "hook_main": "hook_main.json",
+    "hook_identity": "hook_identity.json",
+    "hook_wan": "hook_wan.json",
+    "hook_wlan": "hook_wlan.json",
+}
+
+
+def read_profile_file(profile: str, name: str) -> str:
+    """One fixture file of a profile, as text (a leading byte order mark kept: the router sends one too)."""
+    if profile not in PROFILES:
+        raise ValueError(f"unknown sim profile {profile!r}; choose from {', '.join(PROFILES)}")
+    return files(__package__).joinpath("fixtures", profile, name).read_text(encoding="utf-8")
+
+
+def profile_responses(profile: str, sources: Mapping[str, str] | None = None) -> dict[str, str]:
+    """``FakeRouter.responses`` answering every source with ``profile``'s fixtures; ``sources`` replaces single
+    answers by source name (``{"hook_wlan": crafted}``), for tests of what the fixtures do not show."""
+    from ..allowlist import build_hook
+    from ..data import SOURCES  # late: the client's own tests use the fake without the parsers and library
+
+    texts = {name: read_profile_file(profile, file) for name, file in FIXTURE_FILES.items()}
+    unknown = set(sources or {}) - set(texts)
+    if unknown:
+        raise ValueError(f"unknown source(s) {', '.join(sorted(unknown))}; choose from {', '.join(sorted(texts))}")
+    texts.update(sources or {})
+    responses: dict[str, str] = {}
+    for name, source in SOURCES.items():
+        if isinstance(source.request, tuple):
+            key = f"{source.endpoint}?{build_hook(source.request)}"
+        elif source.request:
+            key = f"{source.endpoint}?" + "&".join(f"{k}={v}" for k, v in source.request.items())
+        else:
+            key = source.endpoint
+        responses[key] = texts[name]
+    return responses
+
 
 # What some firmware answers an expired session with: a 200 HTML page that redirects to the login page.
 LOGIN_PAGE_HTML = (
@@ -97,6 +151,11 @@ class FakeRouter:
         self._tokens: dict[str, int] = {}  # live token -> authenticated requests made with it
         self._runner: web.AppRunner | None = None
         self.port: int | None = None
+
+    @classmethod
+    def with_profile(cls, profile: str, *, sources: Mapping[str, str] | None = None, **knobs: Any) -> FakeRouter:
+        """A fake router answering every source with a fixture profile (``healthy`` or ``stale_node``)."""
+        return cls(responses=profile_responses(profile, sources), **knobs)
 
     # -- what a test reads -------------------------------------------------------------------------------
 
@@ -191,3 +250,45 @@ class FakeRouter:
             return False
         self._tokens[token] = used
         return True
+
+
+class SimThread:
+    """A fake router served on its own event loop in a daemon thread (the ``sim`` command's router).
+
+    The MCP server runs its own loop (stdio or uvicorn), so the router gets a thread of its own rather than
+    sharing it. ``start`` returns the port; ``stop`` shuts the router down and ends the thread.
+    """
+
+    def __init__(self, router: FakeRouter) -> None:
+        self.router = router
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(target=self._run, name="sim-router", daemon=True)
+        self._started = threading.Event()
+        self._error: BaseException | None = None
+
+    def _run(self) -> None:
+        asyncio.set_event_loop(self._loop)
+        try:
+            self._loop.run_until_complete(self.router.start())
+        except BaseException as exc:  # reported to start(), in the caller's thread
+            self._error = exc
+            self._started.set()
+            return
+        self._started.set()
+        self._loop.run_forever()
+        self._loop.run_until_complete(self.router.stop())
+        self._loop.close()
+
+    def start(self, timeout: float = 10.0) -> int:
+        self._thread.start()
+        if not self._started.wait(timeout):
+            raise RuntimeError("the simulated router did not start")
+        if self._error is not None:
+            raise RuntimeError("the simulated router could not start") from self._error
+        assert self.router.port is not None
+        return self.router.port
+
+    def stop(self, timeout: float = 10.0) -> None:
+        if self._thread.is_alive():
+            self._loop.call_soon_threadsafe(self._loop.stop)
+            self._thread.join(timeout)

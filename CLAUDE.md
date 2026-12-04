@@ -36,10 +36,20 @@ A test skipped because a tool is missing is not a pass. Never skip or loosen a t
   their one-line messages reach the model
 - `src/asusrouter_mcp/allowlist.py`: `READ_ENDPOINTS`, `READ_HOOKS`, `READ_NVRAM_KEYS`, `SECRET_KEY`,
   `check_request`, `build_hook`
-- `src/asusrouter_mcp/server.py`: `build_server(config)`, the tools (`MCPServer` from `mcp` 2.x)
-- `src/asusrouter_mcp/cli.py`: `serve` (default; stdio or `--http`), `doctor`, `sim`
-- Not here yet, arriving with later plan tasks: `client.py`, `tls.py`, `parse.py`, `derive.py`, `cache.py`, `payloads.py`,
-  `reads/`, `sim/`, `assumptions.py`, `deploy/alpine/` (the spec's section 5 has the full layout)
+- `src/asusrouter_mcp/client.py`, `tls.py`: the router client (allowlisted reads, pinned TLS, re-login, back-off)
+- `src/asusrouter_mcp/parse.py`, `derive.py`, `assumptions.py`: parsers (the library's readers), derived meaning,
+  and the registry of unconfirmed router behaviour
+- `src/asusrouter_mcp/cache.py`: `TtlCache` (single-flight per key, stale fallback on `RouterError`), `Freshness`
+- `src/asusrouter_mcp/data.py`: `SOURCES` (one request and its parser each), `GROUP_SOURCES` and `TTL` (spec 5.4),
+  `RouterData.fetch(group)`; `context.py`: `AppContext`, `make_context`, `require_data`
+- `src/asusrouter_mcp/reads/`: one module per tool, each with `register(mcp, ctx)`; `common.py` holds `Envelope`,
+  `envelope`, `tool_error`, and `run_read`
+- `src/asusrouter_mcp/server.py`: `build_server(config)`, registering the `reads` modules in a fixed order
+  (`MCPServer` from `mcp` 2.x); the lifespan logs out of the router on shutdown
+- `src/asusrouter_mcp/cli.py`: `serve` (default; stdio or `--http`), `doctor`, `sim [--profile ...]`
+- `src/asusrouter_mcp/sim/`: the fake router and the fixture sets (`healthy`, `stale_node`) it serves;
+  `standalone.py` runs it over TLS for `deploy/alpine/smoke-test.sh` (`SMOKE_ROUTER=sim`)
+- `tests/contract/`: `assert_schema_snapshot(tool)` and each tool's `<tool>.schema.json` (`UPDATE_SNAPSHOTS=1`)
 - `deploy/app.toml`, `deploy/release/`: continuous deployment through ha-deploy's release mode (its
   `docs/contract.md` is the format). `build.sh` builds one release unprivileged into `$HADEPLOY_OUT`
   (a `--copies` venv and `run.sh`); `rehearse.sh` (the CI `release` job) runs a real adopt, deploy, and
@@ -131,7 +141,7 @@ pip install -e ".[dev]"
 mcp-server-asusrouter                          # serve over stdio (the default)
 mcp-server-asusrouter serve --http             # HTTP on 127.0.0.1:8709/asusrouter/mcp
 mcp-server-asusrouter doctor [--login]        # print the router's TLS fingerprint; --login also tests the credentials
-mcp-server-asusrouter sim                      # not implemented yet; returns 2
+mcp-server-asusrouter sim --profile stale_node # the server against a simulated router (fixtures, 127.0.0.1)
 python scripts/sync_shared.py --check [--latest]   # shared files vs mcp-server-shared
 python scripts/sync_shared.py --update             # take mcp-server-shared main
 python scripts/smoke_stdio.py --expect-version X --call asusrouter_get_status -- mcp-server-asusrouter

@@ -5,17 +5,31 @@
 #   docker run --rm -v "$PWD:/src:ro" python:3.12-alpine sh /src/deploy/alpine/smoke-test.sh
 # Any Alpine image with apk works (the script installs python3 itself if install.sh needs it).
 #
-# The seam, for the task that builds `sim`: SMOKE_ROUTER picks what the service talks to.
+# SMOKE_ROUTER picks what the service talks to.
 #   none (default)  no router configured. The status tool still answers, with `not_configured`
 #                   naming the missing variables (SMOKE_EXPECT_STATUS, SMOKE_EXPECT_PROBLEMS).
-#   sim             the simulator. Fill in start_sim below and set SMOKE_EXPECT_STATUS to the status a
-#                   healthy simulated router reports; until `sim` exists it is refused.
+#   sim             a fake router (python -m asusrouter_mcp.sim.standalone, profile SMOKE_SIM_PROFILE) on
+#                   127.0.0.1 over TLS with a throwaway certificate made here; its address, login, and pin go
+#                   in the env file, and the service runs the ordinary `serve --http` against it.
 set -eux
 
 SMOKE_ROUTER="${SMOKE_ROUTER:-none}"
-SMOKE_EXPECT_STATUS="${SMOKE_EXPECT_STATUS:-not_configured}"
-# Variables the status tool must name (space separated); env.example leaves these two unset.
-SMOKE_EXPECT_PROBLEMS="${SMOKE_EXPECT_PROBLEMS:-ASUSROUTER_PASSWORD ASUSROUTER_TLS_SHA256}"
+SMOKE_SIM_PROFILE="${SMOKE_SIM_PROFILE:-healthy}"
+SIM_PORT=18443
+case "$SMOKE_ROUTER" in
+sim)
+	# What a configured server's status tool answers. The read tools will change it (plan Task 5).
+	default_status=not_implemented
+	default_problems=''
+	;;
+*)
+	default_status=not_configured
+	# Variables the status tool must name (space separated); env.example leaves these two unset.
+	default_problems='ASUSROUTER_PASSWORD ASUSROUTER_TLS_SHA256'
+	;;
+esac
+SMOKE_EXPECT_STATUS="${SMOKE_EXPECT_STATUS:-$default_status}"
+SMOKE_EXPECT_PROBLEMS="${SMOKE_EXPECT_PROBLEMS-$default_problems}"  # set but empty: expect none
 
 SRC_DIR="${SRC_DIR:-/src}"
 NAME=mcp-server-asusrouter
@@ -38,8 +52,24 @@ trap report EXIT
 
 # Where the router comes from. Called before the service starts.
 start_sim() {
-	echo "SMOKE_ROUTER=sim needs the simulator (\`$NAME sim\`), which does not exist yet" >&2
-	return 2
+	STEP='sim router'
+	apk add --no-cache openssl >/dev/null
+	sim_dir=$(mktemp -d)
+	# A throwaway certificate, made here and never committed; the service pins it as it would a router's.
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 \
+		-subj /CN=router.example.com -keyout "$sim_dir/key.pem" -out "$sim_dir/cert.pem" 2>/dev/null
+	pin=$(openssl x509 -in "$sim_dir/cert.pem" -noout -fingerprint -sha256 | sed 's/.*=//')
+	"$PREFIX/venv/bin/python" -m asusrouter_mcp.sim.standalone --profile "$SMOKE_SIM_PROFILE" --port "$SIM_PORT" \
+		--certfile "$sim_dir/cert.pem" --keyfile "$sim_dir/key.pem" --ready-file "$sim_dir/ready" \
+		>"$sim_dir/router.log" 2>&1 &
+	for _ in $(seq 100); do [ -s "$sim_dir/ready" ] && break; sleep 0.1; done
+	if [ ! -s "$sim_dir/ready" ]; then cat "$sim_dir/router.log" >&2; return 1; fi
+	# Later lines win when run.sh sources the file: these replace env.example's placeholders.
+	{ cat "$sim_dir/ready"; echo "ASUSROUTER_TLS_SHA256=$pin"; } >>"$ETC/env"
+
+	STEP='sim doctor'
+	# The pin and the login, checked the way an operator would, as the service user with its env file.
+	su -s /bin/sh "$USER_NAME" -c "set -a; . '$ETC/env'; set +a; '$PREFIX/venv/bin/python' -m asusrouter_mcp doctor --login"
 }
 
 STEP='install'
