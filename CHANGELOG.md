@@ -26,6 +26,7 @@
 - Data layer: a per-source TTL cache (single-flight, last good data served marked `stale` with its age and reason when the router cannot be read), the six data groups with the spec's TTLs, and `mcp-server-asusrouter sim [--profile healthy|stale_node]`, which runs the server against a simulated router serving the sanitised fixtures on 127.0.0.1; CI's Alpine job also runs the installed service against a simulated router pinned over TLS.
 - `asusrouter_get_topology`: the router and each AiMesh node with its state (`online`, `stale`, or `offline`) and the evidence, backhaul, ports, and client counts.
 - `asusrouter_get_wan`: WAN link and internet state, connection type, WAN unit in use, and uptime; the IP, gateway, and DNS appear only with `ASUSROUTER_SHOW_WAN_ADDRESSES=true`.
+- `asusrouter_get_firmware`: per node (router first), the model, current version, whether an update is available (null when the router does not say, as for an offline node), and the newer version when there is one, plus the router's last check state; it never asks the router to check.
 
 ### Changed
 

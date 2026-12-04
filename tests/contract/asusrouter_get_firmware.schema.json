@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "NodeFirmware": {
+      "properties": {
+        "current": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Current"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "latest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Latest"
+        },
+        "mac": {
+          "title": "Mac",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        },
+        "update_available": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Update Available"
+        }
+      },
+      "required": [
+        "mac",
+        "label",
+        "model",
+        "current",
+        "update_available",
+        "latest"
+      ],
+      "title": "NodeFirmware",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "age_seconds": {
+      "title": "Age Seconds",
+      "type": "number"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "last_check_state": {
+      "anyOf": [
+        {
+          "enum": [
+            "no_update",
+            "update_available",
+            "update_required",
+            "checking"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Check State"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/NodeFirmware"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "stale": {
+      "title": "Stale",
+      "type": "boolean"
+    },
+    "stale_reason": {
+      "title": "Stale Reason",
+      "type": "string"
+    },
+    "system": {
+      "title": "System",
+      "type": "string"
+    }
+  },
+  "required": [
+    "system",
+    "generated_at",
+    "stale",
+    "nodes",
+    "last_check_state"
+  ],
+  "title": "FirmwarePayload",
+  "type": "object"
+}
