@@ -30,13 +30,6 @@ def test_version(capsys):
     assert __version__ in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", ["sim"])
-def test_unbuilt_subcommands_say_so_and_return_2(command, capsys):
-    assert cli.main([command]) == 2
-    err = capsys.readouterr().err
-    assert "not implemented yet" in err and command in err
-
-
 def test_no_subcommand_means_serve():
     assert cli.normalize([]) == ["serve"]
     assert cli.normalize(["--http"]) == ["serve", "--http"]
@@ -89,25 +82,6 @@ def test_serve_logs_the_names_of_missing_variables_not_values(clean_env, monkeyp
     assert "s3cret-pw" not in err and "router.example.com" not in err
 
 
-async def test_status_tool_not_configured_names_the_variables():
-    mcp = build_server(load_config({}))
-    async with Client(mcp) as c:
-        (tool,) = (await c.list_tools()).tools
-        assert tool.name == "asusrouter_get_status"
-        assert tool.annotations is not None and tool.annotations.read_only_hint is True
-        status = (await c.call_tool("asusrouter_get_status", {})).structured_content
-    assert status is not None and status["status"] == "not_configured"
-    assert set(status["problems"]) >= {"ASUSROUTER_HOST", "ASUSROUTER_USERNAME", "ASUSROUTER_PASSWORD"}
-
-
-async def test_status_tool_configured_is_a_placeholder_and_never_echoes_secrets():
-    mcp = build_server(load_config(FULL))
-    async with Client(mcp) as c:
-        result = await c.call_tool("asusrouter_get_status", {})
-    assert result.structured_content == {"status": "not_implemented", "problems": []}
-    assert "s3cret-pw" not in repr(result) and "router.example.com" not in repr(result)
-
-
 async def test_every_tool_is_read_only_and_tiered_read():
     from asusrouter_mcp.remote import tier_of
 
@@ -135,7 +109,7 @@ async def test_serve_over_stdio(tmp_path, clean_env):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ASUSROUTER_", "MCP_"))}
     params = StdioServerParameters(command=exe, args=[], env=env)
     async with Client(params) as c:
-        assert {t.name for t in (await c.list_tools()).tools} == {"asusrouter_get_status"}
+        assert "asusrouter_get_status" in {t.name for t in (await c.list_tools()).tools}
         status = (await c.call_tool("asusrouter_get_status", {})).structured_content
     assert status is not None and status["status"] == "not_configured"
     assert "ASUSROUTER_HOST" in status["problems"] and "ASUSROUTER_TLS_SHA256" in status["problems"]

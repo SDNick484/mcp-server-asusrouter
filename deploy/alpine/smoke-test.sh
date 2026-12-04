@@ -5,11 +5,11 @@
 #   docker run --rm -v "$PWD:/src:ro" python:3.12-alpine sh /src/deploy/alpine/smoke-test.sh
 # Any Alpine image with apk works (the script installs python3 itself if install.sh needs it).
 #
-# The seam, for the task that builds `sim`: SMOKE_ROUTER picks what the service talks to.
+# The seam: SMOKE_ROUTER picks what the service talks to.
 #   none (default)  no router configured. The status tool still answers, with `not_configured`
 #                   naming the missing variables (SMOKE_EXPECT_STATUS, SMOKE_EXPECT_PROBLEMS).
-#   sim             the simulator. Fill in start_sim below and set SMOKE_EXPECT_STATUS to the status a
-#                   healthy simulated router reports; until `sim` exists it is refused.
+#   sim             the simulator. Fill in start_sim below (a fake router the service can reach) and set
+#                   SMOKE_EXPECT_STATUS to the status a healthy simulated router reports; refused until then.
 set -eux
 
 SMOKE_ROUTER="${SMOKE_ROUTER:-none}"
@@ -38,7 +38,8 @@ trap report EXIT
 
 # Where the router comes from. Called before the service starts.
 start_sim() {
-	echo "SMOKE_ROUTER=sim needs the simulator (\`$NAME sim\`), which does not exist yet" >&2
+	echo "SMOKE_ROUTER=sim is not built yet: the service runs \`$NAME serve\`, while \`$NAME sim\` runs its" \
+		"simulated router in-process (CI's musl step exchanges with \`sim\` over stdio instead)" >&2
 	return 2
 }
 

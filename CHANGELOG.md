@@ -11,7 +11,7 @@
 - `config.load_config`: reads the `ASUSROUTER_*` variables and the shared `MCP_HTTP_*` ones, never raises, reports missing or malformed values by variable name only, normalises the TLS pin, and keeps the password out of `repr`.
 - Typed errors with stable codes (`not_configured`, `unreachable`, `tls_mismatch`, `credentials_refused`, `locked_out`, `captcha_required`, `reset_required`, `parse_failed`, `backing_off`, `not_allowed`).
 - The read allowlist (`allowlist.py`): permitted endpoints, `appGet.cgi` hook functions and nvram keys, the secret deny pattern, and `check_request` and `build_hook`, which refuse anything else before a socket is touched.
-- CLI: `serve` (default; stdio, or HTTP with `--http` or `--transport http`, bound to 127.0.0.1:8709 at `/asusrouter/mcp` by default), plus `doctor` and `sim`, which return 2 until they are built.
+- CLI: `serve` (default; stdio, or HTTP with `--http` or `--transport http`, bound to 127.0.0.1:8709 at `/asusrouter/mcp` by default), plus `doctor` and `sim`.
 - Guardrail tests: only `parse.py` may import the `asusrouter` library; no code in `src/` names a write endpoint or a never-ever action; tracked files carry no real LAN address.
 - Shared modules and tests synced from mcp-server-shared (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`, `feedback.py`, `deploy/alpine/commit.sh`) with `scripts/sync_shared.py` and `shared.lock`.
 - `scripts/smoke_stdio.py`: launches an installed server over stdio as an MCP client does and checks the first exchange.
@@ -23,6 +23,7 @@
 - `derive.py`: band from `nband` and from connection keys, client name and its source, guest flag from `isGN`, backhaul from `re_path`, and node state (`online`, `stale`, `offline`) with its evidence.
 - `assumptions.py`: the registry of unconfirmed router behaviour, AR-001 to AR-007.
 - Router client (`client.py`): allowlisted reads only, HTTPS pinned to the certificate's SHA-256 with no HTTP fallback (`tls.py`), one shared re-login when a session expires (JSON error or HTML login page), back-off from 30 s to 15 minutes, a permanent stop on refused credentials, captcha, or reset, lockout waits, at most 6 logins an hour, a fake router for tests (`sim/fake_router.py`), and `mcp-server-asusrouter doctor [--login]`, which prints the router's certificate fingerprint without sending credentials.
+- Data layer: a per-source TTL cache (single-flight, last good data served marked `stale` with its age and reason when the router cannot be read), the six data groups with the spec's TTLs, and `mcp-server-asusrouter sim [--profile healthy|stale_node]`, which runs the server against a simulated router serving the sanitised fixtures on 127.0.0.1.
 
 ### Changed
 

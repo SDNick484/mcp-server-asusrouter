@@ -165,6 +165,36 @@ async def tls_server(tls_material):
 
 
 @pytest.fixture
+async def sim_router(clock):
+    """A factory: ``await sim_router("stale_node", sources={...})`` starts a fake router serving that fixture
+    profile and returns a ``SimRouter`` (``.router``, ``.data``). Everything started is stopped afterwards."""
+    from .simdata import start_sim_router
+
+    started = []
+
+    async def start(profile: str = "healthy", **kwargs):
+        sim = await start_sim_router(profile, clock, **kwargs)
+        started.append(sim)
+        return sim
+
+    yield start
+    for sim in started:
+        await sim.close()
+
+
+@pytest.fixture
+async def healthy(sim_router):
+    """``RouterData`` reading the ``healthy`` fixture set from the fake router."""
+    return (await sim_router("healthy")).data
+
+
+@pytest.fixture
+async def stale(sim_router):
+    """``RouterData`` reading the ``stale_node`` fixture set (the AiMesh node stuck offline) from the fake router."""
+    return (await sim_router("stale_node")).data
+
+
+@pytest.fixture
 async def tls_server_http_only():
     """The fake router over plain HTTP only, to show an HTTPS config never falls back to it."""
     from asusrouter_mcp.sim.fake_router import FakeRouter
