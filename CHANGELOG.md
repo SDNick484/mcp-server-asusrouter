@@ -4,6 +4,7 @@
 
 ### Added
 
+- Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container. `python -m asusrouter_mcp` now runs the command line.
 - CI `audit` job: pip-audit scans the runtime dependencies for known vulnerabilities on every push, PR, and weekly run.
 - `deploy/docker/`: an optional non-root container (`Dockerfile`, `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
 - Scaffold: package `mcp-server-asusrouter` (module `asusrouter_mcp`), Python 3.12 to 3.14, MIT, with a placeholder `asusrouter_get_status` tool that answers `not_configured` and names the missing `ASUSROUTER_*` variables.
@@ -22,3 +23,7 @@
 - `derive.py`: band from `nband` and from connection keys, client name and its source, guest flag from `isGN`, backhaul from `re_path`, and node state (`online`, `stale`, `offline`) with its evidence.
 - `assumptions.py`: the registry of unconfirmed router behaviour, AR-001 to AR-007.
 - Router client (`client.py`): allowlisted reads only, HTTPS pinned to the certificate's SHA-256 with no HTTP fallback (`tls.py`), one shared re-login when a session expires (JSON error or HTML login page), back-off from 30 s to 15 minutes, a permanent stop on refused credentials, captcha, or reset, lockout waits, at most 6 logins an hour, a fake router for tests (`sim/fake_router.py`), and `mcp-server-asusrouter doctor [--login]`, which prints the router's certificate fingerprint without sending credentials.
+
+### Changed
+
+- The Alpine service starts the server with `python -m asusrouter_mcp` from the venv beside `run.sh`, and its OpenRC script uses `/opt/mcp-server-asusrouter/current` when it exists (release mode). A plain `install.sh` install behaves as before.

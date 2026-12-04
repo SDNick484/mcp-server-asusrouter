@@ -9,8 +9,15 @@ description="Read-only MCP server for an ASUSWRT router and its AiMesh nodes, ov
 
 # supervise-daemon restarts the server if it exits (respawn_* below).
 supervisor="supervise-daemon"
-# run.sh loads /etc/mcp-server-asusrouter/env, then execs `mcp-server-asusrouter serve --http`.
-command="/opt/mcp-server-asusrouter/run.sh"
+# run.sh loads /etc/mcp-server-asusrouter/env, then execs `python -m asusrouter_mcp serve --http`.
+# Under ha-deploy's release mode (deploy/app.toml) the code is the release that
+# /opt/mcp-server-asusrouter/current points at; after a plain install.sh it is in
+# /opt/mcp-server-asusrouter itself.
+if [ -x /opt/mcp-server-asusrouter/current/run.sh ]; then
+	command="/opt/mcp-server-asusrouter/current/run.sh"
+else
+	command="/opt/mcp-server-asusrouter/run.sh"
+fi
 command_user="mcp-asusrouter:mcp-asusrouter"
 directory="/var/lib/mcp-server-asusrouter"
 output_log="/var/log/mcp-server-asusrouter/server.log"

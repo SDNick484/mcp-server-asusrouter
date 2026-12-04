@@ -1,0 +1,29 @@
+# What ha-deploy's release mode needs to deploy this repo on every green merge to main
+# (https://github.com/SDNick484/ha-deploy, docs/contract.md). Nothing here is host specific: the
+# health URL and the pins this file must stay inside are in the deploy host's own registry.
+# deploy/release/rehearse.sh (the CI `release` job) runs a real adopt, deploy, and rollback with it.
+schema = 1
+service_user = "mcp-asusrouter"
+services = ["mcp-server-asusrouter"]
+# python3 and py3-pip build and run the venv.
+apk_packages = ["python3", "py3-pip"]
+# The service user's home and working directory. v1 keeps nothing on disk, so it is snapshotted whole.
+data_dirs = ["/var/lib/mcp-server-asusrouter"]
+build = ["sh", "deploy/release/build.sh"]
+health_timeout_s = 60
+# Changes to these alone don't change what runs, so they don't need a deploy.
+ignore_paths = [
+    ".dockerignore",
+    ".github",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "deploy/cloudflared",
+    "deploy/docker",
+    "docs",
+    "scripts",
+    "tests",
+]
+
+[init_scripts]
+mcp-server-asusrouter = "deploy/alpine/mcp-server-asusrouter.initd"
