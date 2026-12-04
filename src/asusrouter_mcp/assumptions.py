@@ -84,6 +84,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "lan_hwaddr nor label_mac matches a listed node; the router's own MAC is what normally tells them apart.",
         "low",
     ),
+    Assumption(
+        "AR-009",
+        "The WAN state values mean what the asusrouter library says: link_wan (link_wan1 for unit 1) equal to 1 is "
+        "the WAN port link up, link_internet equal to 2 is the internet reachable, and get_wan_unit names the unit "
+        "in use.",
+        "Phase 0 captures: one router with unit 0 in use and up showed link_wan 1, link_internet 2, and "
+        "get_wan_unit 0. A down, connecting, or failed-over WAN was not captured, so the other values are the "
+        "library's reading only.",
+        "medium",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)

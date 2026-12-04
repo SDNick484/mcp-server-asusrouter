@@ -6,8 +6,8 @@ value this module does not know, or an unknown WAN unit all give ``None`` for th
 
 The meaning of the router's WAN state values (``link_internet`` 2 means the internet check passes, ``link_wan`` 1
 means the WAN port has a link, ``get_wan_unit`` is the unit in use) is the asusrouter library's reading of them and
-was observed once, on one router with one unit in use, in the phase 0 captures. The hardware pass confirms the
-rest, including what a down WAN looks like.
+was observed once, on one router with one unit in use (ASSUMPTION AR-009). The hardware pass confirms the rest,
+including what a down WAN looks like.
 """
 
 from __future__ import annotations
@@ -74,6 +74,7 @@ def _unit(hook: Mapping[str, Any], devicemap: Mapping[str, Any]) -> int | None:
     return None
 
 
+# ASSUMPTION AR-009: see _link_up.
 def _internet_up(hook: Mapping[str, Any], devicemap: Mapping[str, Any]) -> bool | None:
     wan_group = devicemap.get("wan")
     fallback = wan_group.get("link_internet") if isinstance(wan_group, Mapping) else None
@@ -83,6 +84,7 @@ def _internet_up(hook: Mapping[str, Any], devicemap: Mapping[str, Any]) -> bool 
     return None if state is None else state == 2
 
 
+# ASSUMPTION AR-009: link_wan (link_wan1) equal to 1 is link up; link_internet equal to 2 is internet up.
 def _link_up(hook: Mapping[str, Any], unit: int | None) -> bool | None:
     state = _int(hook.get(_LINK_WAN_KEY[unit])) if unit is not None else None
     return None if state is None else state == 1
