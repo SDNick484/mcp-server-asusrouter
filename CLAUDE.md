@@ -40,6 +40,12 @@ A test skipped because a tool is missing is not a pass. Never skip or loosen a t
 - `src/asusrouter_mcp/cli.py`: `serve` (default; stdio or `--http`), `doctor`, `sim`
 - Not here yet, arriving with later plan tasks: `client.py`, `tls.py`, `parse.py`, `derive.py`, `cache.py`, `payloads.py`,
   `reads/`, `sim/`, `assumptions.py`, `deploy/alpine/` (the spec's section 5 has the full layout)
+- `deploy/app.toml`, `deploy/release/`: continuous deployment through ha-deploy's release mode (its
+  `docs/contract.md` is the format). `build.sh` builds one release unprivileged into `$HADEPLOY_OUT`
+  (a `--copies` venv and `run.sh`); `rehearse.sh` (the CI `release` job) runs a real adopt, deploy, and
+  rollback. The init script uses `/opt/mcp-server-asusrouter/current` when it exists. A release is built in
+  one place and run from another, so nothing may start the server through `venv/bin/mcp-server-asusrouter`:
+  use `python -m asusrouter_mcp`.
 - **Shared with the siblings; the source of truth is mcp-server-shared.** `remote.py`, `logsafe.py`, `tasks.py`,
   `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`, `feedback.py`, `deploy/alpine/commit.sh`, the synced tests
   (`test_remote.py`, `test_authorization.py`, `test_logsafe.py`, `test_tasks.py`, `test_ratelimit.py`,
