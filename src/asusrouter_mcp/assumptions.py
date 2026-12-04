@@ -102,6 +102,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Phase 0 captures: webs_state_flag is 0 and webs_state_update is 1 in both, with no update on offer.",
         "low",
     ),
+    Assumption(
+        "AR-011",
+        "Where a client is attached is resolved from the router's lists and the client's own record: an online wired "
+        "client that is in no node's list is on the router (taken as the first node of the onboarding list); a "
+        "client listed under two nodes is where its record puts it (amesh_papMac, then isWL); isWL 0 means wired and "
+        "any other value means wireless; and a record that says offline (isOnline 0) beats being listed under a node.",
+        "Phase 0 captures: every node MAC matched the AiMesh list, and clients behind a plain switch were credited "
+        "to the router. In the fixtures a few online wired clients are in no node list, one client is listed under "
+        "both the router (wired_mac) and a node (2G_2), and one client listed under a node has isOnline 0. Which "
+        "side the router means in each case has not been checked against a client at a known place.",
+        "low",
+    ),
+    Assumption(
+        "AR-012",
+        "curRx and curTx in a client record are the current receive and transmit rates of its wireless link, but "
+        "their unit and direction (the client's or the node's) are not known, so the payload passes them through as "
+        "rx_rate and tx_rate and states no unit.",
+        "Phase 0 captures: wireless records carry curRx and curTx as numbers such as 432 and 288 (empty for wired "
+        "clients). The library and the router's UI were not consulted for the unit.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)
