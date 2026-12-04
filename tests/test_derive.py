@@ -58,15 +58,15 @@ def test_every_attached_connection_key_is_known(set_name):
 @pytest.mark.parametrize(
     "rec,expected",
     [
-        ({"nickName": "Den TV", "name": "LGwebOSTV", "vendor": "LG"}, ("Den TV", "nickname")),
-        ({"name": "Espressif", "vendor": "Espressif"}, ("Espressif", "vendor")),
-        ({"name": "laptop-1", "vendor": "Lenovo"}, ("laptop-1", "dhcp")),
+        ({"nickName": "Den TV", "name": "LGwebOSTV", "vendor": "Vendor 1"}, ("Den TV", "nickname")),
+        ({"name": "Vendor 2", "vendor": "Vendor 2"}, ("Vendor 2", "vendor")),
+        ({"name": "laptop-1", "vendor": "Vendor 3"}, ("laptop-1", "dhcp")),
         ({}, ("AA:BB:CC:00:00:09", "mac")),
         # More of Review Focus 5: empty and whitespace fields fall through; name == vendor ignores case and padding.
         ({"nickName": "", "name": "", "vendor": ""}, ("AA:BB:CC:00:00:09", "mac")),
-        ({"nickName": "  ", "name": None, "vendor": "Espressif Inc."}, ("Espressif Inc.", "vendor")),
-        ({"name": "ESPRESSIF ", "vendor": "Espressif"}, ("Espressif", "vendor")),
-        ({"name": "Espressif"}, ("Espressif", "dhcp")),
+        ({"nickName": "  ", "name": None, "vendor": "Vendor 2 Inc."}, ("Vendor 2 Inc.", "vendor")),
+        ({"name": "VENDOR 2 ", "vendor": "Vendor 2"}, ("Vendor 2", "vendor")),
+        ({"name": "Vendor 2"}, ("Vendor 2", "dhcp")),
         ({"nickName": "Den TV"}, ("Den TV", "nickname")),
     ],
 )

@@ -4,6 +4,7 @@
 
 ### Added
 
+- `scripts/sanitise_capture.py` replaces every client vendor string with a stable `Vendor N` placeholder (one per vendor across both fixture sets, and for a name that equals a vendor), the `healthy` and `stale_node` fixtures are regenerated, and `tests/test_fixtures_clean.py` fails on any vendor outside the placeholder set.
 - `HARDWARE_VALIDATION.md`: a read-only checklist with a step for every assumption (AR-001 to AR-014), each saying what to compare with the router's web UI, what confirms or contradicts it, and how to record the result; deferred and physical steps are marked, and `tests/test_assumptions.py` fails if an id has no step.
 - README: prerequisites, tested hardware, install, configuration table, the fingerprint and re-pin steps, stdio and HTTP behind Cloudflare Access, the six tools with real example output from `sim`, the safety model, known limits, and the table of unconfirmed behaviour (AR-001 to AR-014); `docs/OUT_OF_SCOPE.md` lists what the server will never do and what it leaves out; `tests/test_assumptions.py` checks the README cites every registry id.
 - Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container. `python -m asusrouter_mcp` now runs the command line.

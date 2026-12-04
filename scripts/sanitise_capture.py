@@ -16,7 +16,11 @@ every set and joins between endpoints still work:
   (WAN address, gateway, DNS) ``203.0.113.N``; ``0.0.0.0``, ``127.x``, and ``255.x`` masks stay. IPv6 becomes
   ``2001:db8::N``.
 - Client names and nicknames become ``client-NN``, except a value that is a vendor string (the router fills
-  ``name`` with the vendor when it has nothing better), which stays. Vendors stay.
+  ``name`` with the vendor when it has nothing better): that takes the vendor's placeholder, so the "name equals
+  the vendor" rule in ``derive.py`` still holds. Vendors become ``Vendor N``, one per distinct vendor across all
+  sets, numbered in the order first seen in the records sorted by placeholder MAC. A vendor string, or a name that
+  differs from one only in case, maps to the same placeholder. The vendors of a household's devices sketch its
+  device inventory, so none stays.
 - SSIDs become ``example-ssid-N``, AiMesh node aliases ``node-N``, the DDNS hostname ``router.example.com``.
 - Hook fixtures keep only the hook functions and nvram keys on the read allowlist (``allowlist.py``), so serials,
   hardware addresses, and every key the deny rule matches are dropped there.
@@ -80,12 +84,14 @@ LETTER = re.compile(r"[A-Za-z]")
 DOC_NETWORKS = ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")
 
 NAME_KEYS = frozenset({"name", "nickName"})
+VENDOR_KEY = "vendor"
 LABEL_KEYS = frozenset({"alias", "cfg_alias"})
 HOSTNAME_KEYS = frozenset({"ddns_hostname_x"})
 HOSTNAME_PLACEHOLDER = "router.example.com"
 
 # Keys whose values may keep letters as they are: model names, firmware versions, enums, port labels, interface
-# names, vendor strings. Reviewed against both capture sets; anything else with a letter stops the run.
+# names. Vendor strings are not here: they are rewritten. Reviewed against both capture sets; anything else with a
+# letter stops the run.
 TEXT_OK = frozenset(
     {
         # ajax_onboarding.asp
@@ -101,7 +107,6 @@ TEXT_OK = frozenset(
         "label_name",
         "link_rate",  # wired_port of a node: a one-letter rate code
         # update_clients.asp
-        "vendor",
         "from",
         "internetMode",
         "ipMethod",
@@ -187,7 +192,8 @@ class Mapper:
     ssids: dict[str, str] = field(default_factory=dict)
     labels: dict[str, str] = field(default_factory=dict)
     hostnames: dict[str, str] = field(default_factory=dict)
-    vendors: set[str] = field(default_factory=set)
+    vendors: dict[str, str] = field(default_factory=dict)  # casefolded, stripped real vendor -> "Vendor N"
+    vendor_originals: set[str] = field(default_factory=set)  # every real spelling, stripped, for the leak check
     unreviewed: set[str] = field(default_factory=set)  # key names whose text nobody reviewed (never values)
 
     # --- lookups ---------------------------------------------------------------------------------------------
@@ -214,15 +220,26 @@ class Mapper:
             lambda m: self.ipv6.get(m.group(1).lower(), m.group(1)) if valid_ipv6(m.group(1)) else m.group(1), text
         )
 
+    def vendor(self, value: str) -> str | None:
+        """The placeholder for a vendor string, or for a name that equals one in any case; ``None`` if it is neither."""
+        return self.vendors.get(value.strip().casefold())
+
+    def add_vendor(self, value: str) -> str:
+        key = value.strip().casefold()
+        self.vendor_originals.add(value.strip())
+        return self.vendors.setdefault(key, f"Vendor {len(self.vendors) + 1}")
+
     def value(self, key: str, value: str) -> str:
         """The placeholder for one string value, decided by its key, then by its shape."""
         if value == "":
             return value
         if MAC_FULL.match(value):
             return self.mac(value)
+        if key == VENDOR_KEY:
+            return self.vendor(value) or self.add_vendor(value)
         if key in NAME_KEYS:
-            if value in self.vendors:
-                return value
+            if placeholder := self.vendor(value):
+                return placeholder
             return self.names.setdefault(value, f"client-{len(self.names) + 1:02d}")
         if is_ssid_key(key):
             return self.ssids.setdefault(value, f"example-ssid-{len(self.ssids) + 1}")
@@ -358,9 +375,6 @@ def build_mapper(sets: list[tuple[CaptureSet, dict[str, dict[str, Any]]]]) -> Ma
                     note_text(value)
                 if key in HOSTNAME_KEYS and value:
                     m.hostnames.setdefault(value, HOSTNAME_PLACEHOLDER)
-        records = parse_update_clients(capture.texts["update_clients.txt"])
-        m.vendors.update(str(r.get("vendor") or "") for r in records.values())
-        m.vendors.discard("")
 
     for i, mac in enumerate([*seed_macs, *sorted(all_macs - set(seed_macs))], start=1):
         m.macs[mac] = f"AA:BB:CC:00:00:{i:02X}"
@@ -387,12 +401,19 @@ def build_mapper(sets: list[tuple[CaptureSet, dict[str, dict[str, Any]]]]) -> Ma
             for key, value, is_key in iter_json_strings(capture.texts[fixture]):
                 if not is_key and key and is_ssid_key(key):
                     add_ssid(value)
+    # Vendors first (names that equal one are not client names), in the same order: records sorted by placeholder MAC.
+    for capture, _ in sets:
+        records = parse_update_clients(capture.texts["update_clients.txt"])
+        for mac in sorted(records, key=lambda x: m.macs[x]):
+            vendor = str(records[mac].get(VENDOR_KEY) or "").strip()
+            if vendor:
+                m.add_vendor(vendor)
     for capture, _ in sets:
         records = parse_update_clients(capture.texts["update_clients.txt"])
         for mac in sorted(records, key=lambda x: m.macs[x]):
             for key in ("nickName", "name"):
                 value = str(records[mac].get(key) or "")
-                if value and value not in m.vendors and not MAC_FULL.match(value) and value not in m.names:
+                if value and not m.vendor(value) and not MAC_FULL.match(value) and value not in m.names:
                     m.names[value] = f"client-{len(m.names) + 1:02d}"
     return m
 
@@ -477,19 +498,18 @@ def originals(m: Mapper) -> dict[str, set[str]]:
         "name": {n.lower() for n in m.names},
         "ssid": {s.lower() for s in m.ssids},
         "label": {label.lower() for label in m.labels},
+        "vendor": {v.lower() for v in m.vendor_originals},
         "hostname": hostname_parts,
     }
 
 
 def leaks(text: str, m: Mapper) -> dict[str, int]:
-    """Original values still present, by category (counts only). Kept vendor strings are blanked first."""
-    scan = text
-    for vendor in sorted(m.vendors, key=len, reverse=True):
-        scan = scan.replace(json.dumps(vendor, ensure_ascii=False), '""')
-    lowered = scan.lower()
-    addresses = set(IPV4.findall(scan))
-    # Short values are matched as whole string values only (a client called "Mac" is not the key "mac").
-    quoted = {x.group(1).lower() for x in JSON_STRING.finditer(scan) if x.group(2) is None}
+    """Original values still present, by category (counts only). Vendor strings are not exempt: none may stay."""
+    lowered = text.lower()
+    addresses = set(IPV4.findall(text))
+    # Short values (a vendor such as "LG" included) are matched as whole string values only, so a client called
+    # "Mac" is not the key "mac" and "LG" is not the start of an unrelated word.
+    quoted = {x.group(1).lower() for x in JSON_STRING.finditer(text) if x.group(2) is None}
     quoted |= set(SINGLE_QUOTED.findall(lowered))
     found: dict[str, int] = {}
     for category, values in originals(m).items():
@@ -597,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"mapped: {len(m.macs)} MACs, {len(m.lan_ips)} LAN IPv4, {len(m.wan_ips)} WAN IPv4, {len(m.ipv6)} IPv6, "
         f"{len(m.names)} client names, {len(m.ssids)} SSIDs, {len(m.labels)} node labels, "
-        f"{len(m.hostnames)} hostnames; kept {len(m.vendors)} vendor strings"
+        f"{len(m.hostnames)} hostnames, {len(m.vendors)} vendors"
     )
     print(
         f"hook keys: {stats['secret_keys_dropped']} secret-shaped dropped, {stats['hook_keys_dropped']} off the "
