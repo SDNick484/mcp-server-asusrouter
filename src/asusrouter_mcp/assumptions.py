@@ -6,9 +6,15 @@ and ``HARDWARE_VALIDATION.md`` cites in the step that confirms it. ``tests/test_
 apart.
 
 The phase 0 spike (read-only, on a ZenWiFi BT8 router, firmware 3.0.0.6.102.58601, with one ZenWiFi BD5 node on
-ethernet backhaul, 3.0.0.6.102_58395) observed several of these once. One observation is not a verification: every
-claim stays ``simulator-only`` until the hardware pass records a result. To record one, change ``status`` to
+ethernet backhaul, 3.0.0.6.102_58395) observed several of these once. One observation is not a verification: a claim
+stays ``simulator-only`` until a hardware pass records a result. To record one, change ``status`` to
 ``hardware-verified`` (or ``hardware-contradicted``, saying what was seen in ``note``) and commit it.
+
+The hardware pass of 2026-12-04 ran ``HARDWARE_VALIDATION.md`` steps 1 to 4, 6 to 9, 13 to 16, 18, and 20 on the same
+pair of devices at the same firmware, with the six tools called through the deployed server and each answer compared
+with the router's web UI. It verified AR-001, AR-003, AR-004, AR-012, and AR-013. Every ``note`` below that names
+that date refers to that run. A ``note`` on a ``simulator-only`` entry says what part was seen and what is still
+missing; it is not a verification.
 
 Confidence is about the claim, judged from its source:
   high   - read directly in the router's own output, consistently, across both captures
@@ -30,6 +36,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Phase 0 spike: the one BD5 node, wired to the router, showed re_path=16 and no parent fields while healthy. "
         "The library does not decode re_path. Other re_path values have not been seen.",
         "medium",
+        status="hardware-verified",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: the AiMesh page showed the node's uplink as ethernet, and the payload "
+            "had backhaul ethernet with re_path 16, state online, and no evidence. No wireless backhaul node exists, "
+            "so other re_path values are still unseen (step 5)."
+        ),
     ),
     Assumption(
         "AR-002",
@@ -45,6 +58,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Phase 0 spike: the BT8 (interfaces ra0, rai0, rax0) reports 2, 1, 4 for its 2.4, 5, and 6 GHz radios while "
         "the library labels them 2ghz, 5ghz, 5ghz2. The same values are the Broadcom convention.",
         "medium",
+        status="hardware-verified",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: the three radios read 2.4 GHz, 5 GHz, and 6 GHz, the bands the web UI "
+            "names for them."
+        ),
     ),
     Assumption(
         "AR-004",
@@ -53,6 +72,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Phase 0 captures: isGN is empty for every main-network client (sdn_type MAINFH) and 2 for the clients on "
         "the slot 2 guest network (sdn_type LEGACY); it is never 1. The library reads the suffix as a guest index.",
         "medium",
+        status="hardware-verified",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: the web UI's guest network page listed 10 clients and the payload "
+            "flagged the same 10 as guests, 8 on 2.4 GHz and 2 on 5 GHz, all on guest slot 2, one of them attached "
+            "to the node; every other client read as not a guest."
+        ),
     ),
     Assumption(
         "AR-005",
@@ -76,6 +102,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "newfwver names a newer build when it is online and is empty when it is stale. detect_firmware.asp has "
         "no per-node field, so agreement for nodes is not yet shown.",
         "low",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: step 20 only: both nodes online, the Firmware Upgrade page offered no "
+            "update for either and showed the same versions as the payload, which had update_available false for "
+            "both. The offline-node half (step 23) has not been seen."
+        ),
     ),
     Assumption(
         "AR-008",
@@ -83,6 +115,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Phase 0 captures: the router is the first record in both. Used only to name the router when neither "
         "lan_hwaddr nor label_mac matches a listed node; the router's own MAC is what normally tells them apart.",
         "low",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: step 4: the router's row carried the web UI's LAN MAC, so the router was "
+            "named by lan_hwaddr and this fallback never ran. The tool sorts the router first whatever the raw order "
+            "is, so the raw order could not be seen from its answer."
+        ),
     ),
     Assumption(
         "AR-009",
@@ -93,6 +131,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "get_wan_unit 0. A down, connecting, or failed-over WAN was not captured, so the other values are the "
         "library's reading only.",
         "medium",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: step 18 only: with the WAN connected (automatic IP, no dual WAN) the "
+            "payload had link_up and internet_up true, dhcp, and unit 0. The down, connecting, and failed-over "
+            "values (step 19) were not checked."
+        ),
     ),
     Assumption(
         "AR-010",
@@ -113,15 +157,31 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "both the router (wired_mac) and a node (2G_2), and one client listed under a node has isOnline 0. Which "
         "side the router means in each case has not been checked against a client at a known place.",
         "low",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: steps 9 and 13: every client the web UI's client list showed had the "
+            "same wired or wireless type, band, and node in the payload (about 50 clients, 6 of them on the node), "
+            "wired rows had no band, and no wireless row lacked one. Three wired clients plugged in during the pass "
+            "were credited to the router, as the web UI showed. A wired client on a node's port (step 10), a client "
+            "moving between nodes (step 11), and a client going offline (step 12) have not been checked."
+        ),
     ),
     Assumption(
         "AR-012",
-        "curRx and curTx in a client record are the current receive and transmit rates of its wireless link, but "
-        "their unit and direction (the client's or the node's) are not known, so the payload passes them through as "
-        "rx_rate and tx_rate and states no unit.",
+        "curRx and curTx in a client record are the current rates of its wireless link in megabits per second, seen "
+        "from the node: curTx is the node's transmit rate to the client and curRx its receive rate from the client. "
+        "The payload passes them through as rx_rate and tx_rate and states no unit.",
         "Phase 0 captures: wireless records carry curRx and curTx as numbers such as 432 and 288 (empty for wired "
         "clients). The library and the router's UI were not consulted for the unit.",
         "low",
+        status="hardware-verified",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: the web UI's client list labels the same two numbers as Tx and Rx rates "
+            "in Mbps, and its Tx equals tx_rate. One 5 GHz client's own link report (receive about 720, transmit "
+            "about 144 Mbit/s) put tx_rate (648) on the client's receive side and rx_rate (144 to 216) on its "
+            "transmit side. Wired rows had both null. One client on one band was compared with its own reading."
+        ),
     ),
     Assumption(
         "AR-013",
@@ -132,6 +192,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "equals ap*_ssid_fh and the SSID the main-network clients (sdn_type MAINFH) report; the guest clients "
         "(isGN 2) report the SSID of slot 2. wl_ifnames reads ra0 rai0 rax0 for units 0 to 2, matching nband 2, 1, 4.",
         "medium",
+        status="hardware-verified",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: each radio's ssid was hidden and not listed as a network in the web UI, "
+            "and fronthaul_ssid was the name the web UI shows for that band, on all three radios. The interface "
+            "names and their unit order were not read from the web UI and are unchecked."
+        ),
     ),
     Assumption(
         "AR-014",
@@ -143,6 +210,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "lanaccess off on every slot; no non-zero expiry or lanaccess on has been seen. The rest follows ASUSWRT "
         "convention and the shape of get_allclientlist.",
         "low",
+        note=(
+            "ZenWiFi BT8 router with one ZenWiFi BD5 node on cable, firmware 3.0.0.6.102_58601 and "
+            "3.0.0.6.102_58395, 2026-12-04: step 8, in part: channel was null exactly where the web UI said Auto (6 "
+            "GHz) and a number where it was fixed; width 2 was 40 MHz on 2.4 GHz and width 1 was the widest "
+            "automatic setting on 5 GHz (20/40/80/160 MHz) and on 6 GHz (20/40/80/160/320 MHz); clients per band "
+            "matched the router node's (20, 5, and 1). No guest network had a time limit or LAN access, so expire "
+            "and lanaccess are unchecked."
+        ),
     ),
 )
 

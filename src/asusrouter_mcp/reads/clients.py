@@ -54,8 +54,8 @@ class ClientRow(TypedDict):
     node_label: str | None  # that node's alias; None when the node is not in the AiMesh list
     guest: bool | None  # on a guest network (from isGN); None when the router has no record of the client
     rssi: int | None  # dBm, wireless clients only
-    # curRx and curTx as the router reports them, wireless only. ASSUMPTION AR-012: their unit and direction are not
-    # known, so none is stated.
+    # curRx and curTx as the router reports them, wireless only. ASSUMPTION AR-012: megabits per second, seen from the
+    # node (tx_rate is node to client). The payload states no unit.
     rx_rate: float | None
     tx_rate: float | None
     connected_seconds: int | None  # wireless clients only

@@ -55,8 +55,21 @@ def test_verified_ones_say_what_was_seen():
             assert a.note, f"{a.id}: say which unit, which firmware, and what was seen"
 
 
-def test_nothing_is_verified_before_the_hardware_pass():
-    assert unverified() == list(ASSUMPTIONS) and contradicted() == []
+# What the hardware pass of 2026-12-04 recorded (HARDWARE_VALIDATION.md has the observations). A status changes
+# only together with this set, the README's table, and the checklist.
+VERIFIED = {"AR-001", "AR-003", "AR-004", "AR-012", "AR-013"}
+
+
+def test_only_what_a_hardware_pass_recorded_is_verified():
+    assert {a.id for a in ASSUMPTIONS if a.status == "hardware-verified"} == VERIFIED
+    assert contradicted() == []
+    assert {a.id for a in unverified()} == set(BY_ID) - VERIFIED
+
+
+def test_a_note_names_the_model_the_firmware_and_the_date():
+    for a in ASSUMPTIONS:
+        if a.note:
+            assert "ZenWiFi" in a.note and "3.0.0.6" in a.note and re.search(r"\d{4}-\d{2}-\d{2}", a.note), a.id
 
 
 def test_code_cites_only_real_ids_and_every_id_is_used():
@@ -96,11 +109,16 @@ def test_readme_cites_every_assumption():
     assert not missing, f"README leaves out {sorted(missing)}: add a row to its table of unconfirmed behaviour"
 
 
-def test_readme_says_every_assumption_is_unconfirmed():
-    # The README states that nothing is hardware-verified. Once the hardware pass records one, this fails until the
-    # README says which.
-    assert unverified() == list(ASSUMPTIONS)
-    assert "simulator-only" in README.read_text(encoding="utf-8")
+def test_readme_table_gives_each_assumption_its_registry_status():
+    # The README's table is the reader's view of the registry: a status recorded there must show here, and a row
+    # must not claim more than the registry does.
+    rows = dict(re.findall(r"^\| (AR-\d{3}) \|.*\| (\S+) \|$", README.read_text(encoding="utf-8"), re.M))
+    assert rows == {a.id: f"`{a.status}`" for a in ASSUMPTIONS}
+
+
+def test_checklist_table_gives_each_assumption_its_registry_status():
+    rows = dict(re.findall(r"^\| (AR-\d{3}) \| [\d, ]+ \| (\S+) \|", CHECKLIST.read_text(encoding="utf-8"), re.M))
+    assert rows == {a.id: f"`{a.status}`" for a in ASSUMPTIONS}
 
 
 def test_changelog_does_not_undercount_the_registry():
