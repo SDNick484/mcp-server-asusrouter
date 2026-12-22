@@ -32,6 +32,7 @@ from ..derive import Band, NodeState, band_from_connection_key, node_state
 from ..remote import tier
 from ..tools import READ_ONLY
 from .common import Envelope, envelope, run_read
+from .wan import internet_up
 
 WarningCode = Literal["stale_node", "node_offline", "firmware_update", "wan_down", "insecure_http", "data_stale"]
 
@@ -142,14 +143,14 @@ def _ram_percent(hook_main: Mapping[str, Any]) -> float | None:
     return _percent(used, total) if total and used is not None else None
 
 
-def _wan_up(devicemap: Mapping[str, Any]) -> bool | None:
-    """Whether the router's own internet check passes (``link_internet`` 2); ``None`` when it reports no value.
+def _wan_up(hook_wan: Mapping[str, Any], devicemap: Mapping[str, Any]) -> bool | None:
+    """Whether the internet is up, by the one rule the WAN tool uses (``reads.wan.internet_up``), so the two cannot
+    disagree: ``link_internet`` says so and the unit in use is not known to be down; ``None`` when nothing is reported.
 
-    ASSUMPTION AR-009: ``link_internet`` equal to 2 is the internet reachable. The status group has no WAN port
-    link (``link_wan``), so a link that is up with the internet check failing reads as down here.
+    ASSUMPTION AR-009: ``link_internet`` equal to 2 is the internet reachable. ASSUMPTION AR-017: the unit's own
+    state, stop reason, and physical link can overrule a stale ``link_internet``.
     """
-    internet = _text(_section(devicemap, "wan").get("link_internet"))
-    return internet == "2" if internet else None
+    return internet_up(hook_wan, devicemap)
 
 
 # --- nodes ---------------------------------------------------------------------------------------------------------
@@ -310,7 +311,7 @@ async def build_status(data: RouterData, config: Config) -> StatusPayload:
     caps, limits = _capabilities(config)
 
     counts: dict[NodeState, int] = {"online": 0, "stale": 0, "offline": 0}
-    wan_up = _wan_up(main["devicemap"])
+    wan_up = _wan_up(main["hook_wan"], main["devicemap"])
     warnings: list[StatusWarning] = []
     if wan_up is False:
         warnings.append({"code": "wan_down", "message": "The router reports the WAN as down."})

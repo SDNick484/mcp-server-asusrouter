@@ -78,12 +78,14 @@ SOURCES: Final[Mapping[str, Source]] = MappingProxyType(
     }
 )
 
-# Spec section 5.4, plus hook_identity for topology: the router's own LAN MAC is what tells the router from the
-# AiMesh nodes in the onboarding list (in the stale capture both report level 0 and re_path 0).
+# Spec section 5.4, plus two sources the groups need beyond it. hook_identity for topology: the router's own LAN MAC is
+# what tells the router from the AiMesh nodes in the onboarding list (in the stale capture both report level 0 and
+# re_path 0). hook_wan for status: the WAN unit's own state backs wan_up (ASSUMPTION AR-017). It is the source the wan
+# group reads, cached by name, so a fresh answer costs no extra request.
 GROUP_SOURCES: Final[Mapping[Group, tuple[str, ...]]] = MappingProxyType(
     {
         "clients": ("onboarding", "update_clients"),
-        "status": ("hook_main", "hook_identity", "devicemap", "onboarding"),
+        "status": ("hook_main", "hook_identity", "hook_wan", "devicemap", "onboarding"),
         "wan": ("hook_wan", "devicemap"),
         "topology": ("onboarding", "port_status", "hook_identity"),
         "wifi": ("hook_wlan", "onboarding"),

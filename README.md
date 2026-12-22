@@ -586,8 +586,16 @@ stops reporting, so does the server.
 
 ### asusrouter_get_wan
 
-Link and internet state, connection type (`dhcp`, `static`, `pppoe`, `pptp`, or `unknown`), the WAN unit in use, the
-router's uptime, and whether an address is held. `ip`, `gateway`, and `dns` appear only with
+Link and internet state, why the WAN is down, connection type (`dhcp`, `static`, `pppoe`, `pptp`, or `unknown`), the
+WAN unit in use, the router's uptime, and whether an address is held. `state` is the unit's own state
+(`initializing`, `connecting`, `connected`, `disconnected`, `stopped`, `disabled`, `stopping`, or `unknown`),
+`stop_reason` is the router's reason it is not connected (`none`, `ppp_no_response`, `ppp_authentication_failed`,
+`dhcp_deconfigured`, `invalid_ip_address`, `manual`, `system_error`, `ip_and_gateway_conflict`, `meter_limit`,
+`pin_code_error`, `ppp_lack_of_activity`, `data_limit`, `usb_scan`, or `unknown`), and `no_physical_link` is `true`
+when the unit reports no cable link. A number the server has no name for is `unknown`, and a value the router does not
+report is `null`. `internet_up` is the router's internet check, and it is `false` when the unit in use says it is down
+even if that check still says up, because the check can be stale; the status tool's `wan_up` follows the same rule
+([AR-017](#what-is-not-yet-confirmed)). `ip`, `gateway`, and `dns` appear only with
 `ASUSROUTER_SHOW_WAN_ADDRESSES=true`.
 
 ```json
@@ -599,6 +607,9 @@ router's uptime, and whether an address is held. `ip`, `gateway`, and `dns` appe
   "internet_up": true,
   "connection_type": "dhcp",
   "wan_unit": 0,
+  "state": "connected",
+  "stop_reason": "none",
+  "no_physical_link": false,
   "uptime_seconds": 2898477,
   "address_present": true
 }
@@ -802,7 +813,9 @@ the field is `null` or `unknown`.
   cannot give a rate. `ram_percent` is current.
 - **WAN uptime is not reported.** `uptime_seconds` in `asusrouter_get_wan` is the router's time since boot, not how long
   the WAN has been connected. What a down, connecting, or failed-over WAN looks like was never captured, so `link_up`
-  and `internet_up` follow the library's reading of the values ([AR-009](#what-is-not-yet-confirmed)).
+  and `internet_up` follow the library's reading of the values ([AR-009](#what-is-not-yet-confirmed)), and so do the
+  names of `state` and `stop_reason`: only state 2, stop reason 0, and auxiliary state 0 were ever seen
+  ([AR-017](#what-is-not-yet-confirmed)).
 - **Client link rates have no unit.** `rx_rate` and `tx_rate` pass the router's `curRx` and `curTx` through; their unit and
   whose direction they are is not known ([AR-012](#what-is-not-yet-confirmed)).
 - **Firmware availability for a node comes from its own record.** The router's update check speaks only for the router
@@ -842,6 +855,7 @@ marked verified until the hardware pass records a result. Confidence is about th
 | AR-012 | `curRx` and `curTx` are the wireless link's current rates, unit and direction unknown. | low |
 | AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium |
 | AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low |
+| AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web
 UI and what confirms or contradicts it. If you run any of it against your own router, a report is the most useful

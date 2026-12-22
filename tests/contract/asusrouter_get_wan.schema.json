@@ -65,11 +65,67 @@
         }
       ]
     },
+    "no_physical_link": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "stale": {
       "type": "boolean"
     },
     "stale_reason": {
       "type": "string"
+    },
+    "state": {
+      "anyOf": [
+        {
+          "enum": [
+            "initializing",
+            "connecting",
+            "connected",
+            "disconnected",
+            "stopped",
+            "disabled",
+            "stopping",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stop_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "none",
+            "ppp_no_response",
+            "ppp_authentication_failed",
+            "dhcp_deconfigured",
+            "invalid_ip_address",
+            "manual",
+            "system_error",
+            "ip_and_gateway_conflict",
+            "meter_limit",
+            "pin_code_error",
+            "ppp_lack_of_activity",
+            "data_limit",
+            "usb_scan",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "system": {
       "type": "string"
@@ -103,6 +159,9 @@
     "internet_up",
     "connection_type",
     "wan_unit",
+    "state",
+    "stop_reason",
+    "no_physical_link",
     "uptime_seconds",
     "address_present"
   ],
