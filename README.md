@@ -513,6 +513,9 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
       "state_evidence": [],
       "backhaul": null,
       "re_path": "0",
+      "backhaul_rssi_dbm": null,
+      "backhaul_link_rate_mbps": null,
+      "backhaul_parent": null,
       "ports": [
         {
           "port": "W0",
@@ -552,6 +555,9 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
       ],
       "backhaul": "unknown",
       "re_path": "0",
+      "backhaul_rssi_dbm": null,
+      "backhaul_link_rate_mbps": null,
+      "backhaul_parent": null,
       "ports": [
         {
           "port": "W0",
@@ -580,9 +586,27 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
 }
 ```
 
-`backhaul` is `ethernet` for a healthy wired node, a band when the router names a parent on one, and `unknown`
-otherwise. `re_path` is the raw value it was read from. For the stuck node above it is `unknown`: when the router
-stops reporting, so does the server.
+`backhaul` is read from the router's `re_path`: `ethernet` (1, 16, 32, or 64), `2.4GHz` (2), `5GHz` (4, 6, 8, or 10),
+`6GHz` (128), or `mlo` (512). Any other value is `unknown`, and so is a node whose parent fields contradict its
+`re_path` ([AR-015](#what-is-not-yet-confirmed)). `re_path` is the raw value it was read from. For a wireless
+backhaul `backhaul_rssi_dbm` is the node's uplink signal; for an ethernet one `backhaul_link_rate_mbps` is the cable's
+rate; `backhaul_parent` is the MAC of the node it connects to. Each is `null` for the router, for the other kind of
+backhaul, and whenever the router does not say. For the stuck node above everything is `unknown` or `null`: when the
+router stops reporting, so does the server. A healthy wired node reads like this (the router's row is unchanged):
+
+```json
+{
+  "mac": "AA:BB:CC:00:00:02",
+  "label": "node-1",
+  "role": "node",
+  "state": "online",
+  "backhaul": "ethernet",
+  "re_path": "16",
+  "backhaul_rssi_dbm": null,
+  "backhaul_link_rate_mbps": 1000,
+  "backhaul_parent": "AA:BB:CC:00:00:01"
+}
+```
 
 ### asusrouter_get_wan
 
@@ -797,8 +821,10 @@ shows the exchange (initialize, list the tools, call one) in standard-library Py
 What the server cannot tell you, or tells you with a caveat. Nothing here is guessed: where the router does not say,
 the field is `null` or `unknown`.
 
-- **Backhaul is known only for ethernet.** A node with `re_path` 16 and no wireless parent is reported `ethernet`. Any
-  other value is `unknown` with the raw `re_path`, because no other value has been seen ([AR-001](#what-is-not-yet-confirmed)).
+- **Backhaul comes from `re_path`, and only 16 has been seen.** A node with `re_path` 16 and no wireless parent is
+  reported `ethernet` ([AR-001](#what-is-not-yet-confirmed)). The other values, the backhaul signal, the cable's link
+  rate, and the parent come from the upstream library's source, not from a router ([AR-015](#what-is-not-yet-confirmed)).
+  Any value not in that table is `unknown` with the raw `re_path`, and so is one the node's parent fields contradict.
 - **Wired clients behind an unmanaged switch are credited to the router.** The router sees them on its own segment,
   which is the truth at layer 2, but it is not the room they are in. Where a client is attached is worked out from the
   router's lists and the client's own record, and where those disagree the record wins ([AR-011](#what-is-not-yet-confirmed)).
@@ -855,6 +881,7 @@ marked verified until the hardware pass records a result. Confidence is about th
 | AR-012 | `curRx` and `curTx` are the wireless link's current rates, unit and direction unknown. | low |
 | AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium |
 | AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low |
+| AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low |
 | AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web

@@ -28,7 +28,7 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "re_path=16 with empty wireless parent fields (pap2g, pap5g, pap6g, papmlo) means the node uses ethernet "
         "backhaul.",
         "Phase 0 spike: the one BD5 node, wired to the router, showed re_path=16 and no parent fields while healthy. "
-        "The library does not decode re_path. Other re_path values have not been seen.",
+        "Other re_path values have not been seen on hardware (see AR-015 for the ones the library decodes).",
         "medium",
     ),
     Assumption(
@@ -142,6 +142,21 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Phase 0 captures show bw 2 on 2.4 GHz and 1 on 5 and 6 GHz, channel 0 on 6 GHz, and expire 0 and "
         "lanaccess off on every slot; no non-zero expiry or lanaccess on has been seen. The rest follows ASUSWRT "
         "convention and the shape of get_allclientlist.",
+        "low",
+    ),
+    Assumption(
+        "AR-015",
+        "Beyond re_path 16: re_path 1, 32, and 64 are ethernet, 2 is 2.4 GHz, 4, 6, 8, and 10 are 5 GHz, 128 is "
+        "6 GHz, and 512 is an MLO backhaul; rssi2g, rssi5g, and rssi6g are the node's uplink signal in dBm on the "
+        "band its backhaul uses; a node's wired_port.wan_port.*.link_rate letter is its cable uplink rate (t 10, M "
+        "100, G 1000, Q 2500, F 5000, T 10000 Mbps, X down); and the parent is the node whose ap{band} equals this "
+        "node's pap{band}, or whose wired_mac lists this node.",
+        "The asusrouter library's source: 1.21.4, asusrouter.modules.endpoint.onboarding lines 38 to 49 (re_path "
+        "tables), and 2.0.2, asusrouter.modules.aimesh.topology lines 358 to 498 (the same tables plus 512, rssi, "
+        "and parent matching) and asusrouter.modules.ports.legacy lines 33 to 41 (the letter codes). Phase 0 saw "
+        "only re_path 16 and 0, an empty rssi on every node, and link_rate G on the wired node, whose parent is "
+        "the router, whose wired_mac lists it. The library's rule that re_path 8 is the second 5 GHz radio on a "
+        "tri-band router is not applied.",
         "low",
     ),
     Assumption(

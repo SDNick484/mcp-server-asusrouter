@@ -93,9 +93,10 @@ report, and if it contradicts what the code does, file an issue; if code depends
 | AR-012 | 15 |
 | AR-013 | 7 |
 | AR-014 | 8 |
+| AR-015 | 3, 5 |
 | AR-017 | 18, 19 |
 
-Not tied to an AR id: steps 1, 2, 5, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
+Not tied to an AR id: steps 1, 2, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
 node). Needing a physical action: 10, 11, 12, and 19 (19 is a service interruption).
 
 ## Steps
@@ -145,23 +146,28 @@ form differs, file an issue: the parser needs a change.
 
 ### Step 3: Topology on a healthy mesh, ethernet backhaul
 
-**Verifies:** AR-001.
+**Verifies:** AR-001, and the wired link rate half of AR-015.
 
 **Kind:** run now
 
 **Do:** With every node healthy and connected to the router by ethernet cable, call `asusrouter_get_topology`. On the
 AiMesh page of the web UI, read each node's backhaul (a node on a cable shows an ethernet connection; a wireless one
-shows a band). Look at the node's own `backhaul` and `re_path` in the payload.
+shows a band), and the link speed the web UI shows for that cable, wherever it shows one.
+Look at the node's own `backhaul`, `re_path`, `backhaul_link_rate_mbps`, and `backhaul_parent` in the payload.
 
 **Confirms:** For each node the AiMesh page shows as wired, the payload has `backhaul: "ethernet"` with `re_path` `16`
-and `state: "online"` with empty `state_evidence`.
+and `state: "online"` with empty `state_evidence`, and `backhaul_link_rate_mbps` equals the web UI's link speed (for
+example 1000 for a gigabit link). `backhaul_parent` is the MAC of the router, or of the node the cable runs to.
 
 **Contradicts:** A wired node whose `re_path` is not 16 (the payload shows the raw value, so write it down), or a node
-the AiMesh page shows on a wireless backhaul that the payload calls `ethernet`.
+the AiMesh page shows on a wireless backhaul that the payload calls `ethernet`. Or a `backhaul_link_rate_mbps` that
+differs from the web UI's link speed, or null where the web UI shows one.
 
 **Record:** AR-001: `hardware-verified` with a note such as "BT8 router, BD5 node on cable, firmware X, date: re_path 16
 and ethernet matched the AiMesh page". If contradicted, set `hardware-contradicted` and write the `re_path` seen and the
-actual backhaul.
+actual backhaul. AR-015: write the link rate result in the pass report; the id changes only when step 5 has its result
+too (see the rules above), or if this half is contradicted, in which case set `hardware-contradicted` and write the
+letter code the router sent (the payload shows only the Mbps) and the speed the web UI showed.
 
 ### Step 4: The router's own row and the node order
 
@@ -184,21 +190,30 @@ by label MAC, since AR-008 is only the fallback when neither matches.
 
 ### Step 5: Other `re_path` values and a wireless backhaul node
 
-**Verifies:** none (not tied to an AR id). Extends step 3.
+**Verifies:** AR-015 (the `re_path` values, the backhaul signal, and the parent). Extends step 3, which checks the
+wired link rate half.
 
 **Kind:** deferred. Only possible when a node is on a wireless backhaul, or a different model is added. Skip it when
 every node is wired, and say so.
 
-**Do:** Call `asusrouter_get_topology` with a node on wireless backhaul. Read the AiMesh page for that node's parent and
-the band it uses.
+**Do:** Call `asusrouter_get_topology` with a node on wireless backhaul. Read the AiMesh page for that node's parent,
+the band it uses, and the signal it shows for the link. Compare them with the node's `backhaul`, `re_path`,
+`backhaul_rssi_dbm`, and `backhaul_parent`. If another node is wired behind a node (not the router), or a node uses a
+different `re_path` than before, repeat for it and write the raw `re_path` down each time.
 
-**Confirms:** `backhaul` is the band the AiMesh page shows, and `re_path` is a value other than 16 that you write down.
+**Confirms:** `backhaul` is the band the AiMesh page shows, and `re_path` is a value other than 16 that you write down
+and that matches the table in AR-015 (2 for 2.4 GHz, 4, 6, 8, or 10 for 5 GHz, 128 for 6 GHz, 512 for an MLO backhaul).
+`backhaul_rssi_dbm` is the signal the AiMesh page shows, in dBm, within a few dB (the page may round or round
+differently), and `backhaul_parent` is the MAC of the node the AiMesh page names as the parent.
 
 **Contradicts:** `backhaul` is `unknown` or `ethernet`, or names the wrong band, for a node whose parent the AiMesh page
-shows.
+shows. Or the signal is null, or is another band's, or is not dBm (a percentage, a bar count); or the parent is null or
+names the wrong node. Or a `re_path` that the table says is one backhaul while the AiMesh page shows another.
 
-**Record:** Nothing in the registry. Note the `re_path` value for each backhaul in the pass report; if the server reads
-it wrongly, file an issue.
+**Record:** AR-015, with step 3: `hardware-verified` with the model, firmware, date, and each `re_path` seen with its
+band, once every part was checked. A `re_path` in the table that no node used was not checked: say so in the note, and
+narrow the claim in a follow-up before verifying it. If contradicted, set `hardware-contradicted` and write what the router sent (the raw `re_path`, which `rssi`
+field held the signal, and the unit) and the code stops relying on that part in a follow-up.
 
 ### Step 6: The wireless data arrives in one request
 
