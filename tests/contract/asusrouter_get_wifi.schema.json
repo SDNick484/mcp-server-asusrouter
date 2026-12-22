@@ -15,8 +15,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Band"
+          ]
         },
         "enabled": {
           "anyOf": [
@@ -26,8 +25,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Enabled"
+          ]
         },
         "expires": {
           "anyOf": [
@@ -37,11 +35,9 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Expires"
+          ]
         },
         "index": {
-          "title": "Index",
           "type": "integer"
         },
         "lan_access": {
@@ -52,8 +48,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Lan Access"
+          ]
         },
         "ssid": {
           "anyOf": [
@@ -63,8 +58,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Ssid"
+          ]
         }
       },
       "required": [
@@ -75,7 +69,6 @@
         "lan_access",
         "expires"
       ],
-      "title": "GuestRow",
       "type": "object"
     },
     "RadioRow": {
@@ -93,8 +86,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Band"
+          ]
         },
         "channel": {
           "anyOf": [
@@ -104,8 +96,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Channel"
+          ]
         },
         "clients": {
           "anyOf": [
@@ -115,8 +106,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Clients"
+          ]
         },
         "enabled": {
           "anyOf": [
@@ -126,8 +116,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Enabled"
+          ]
         },
         "fronthaul_ssid": {
           "anyOf": [
@@ -137,8 +126,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Fronthaul Ssid"
+          ]
         },
         "hidden": {
           "anyOf": [
@@ -148,8 +136,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Hidden"
+          ]
         },
         "interface": {
           "anyOf": [
@@ -159,8 +146,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Interface"
+          ]
         },
         "security": {
           "anyOf": [
@@ -170,8 +156,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Security"
+          ]
         },
         "ssid": {
           "anyOf": [
@@ -181,8 +166,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Ssid"
+          ]
         },
         "width": {
           "anyOf": [
@@ -192,8 +176,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Width"
+          ]
         }
       },
       "required": [
@@ -208,43 +191,35 @@
         "security",
         "clients"
       ],
-      "title": "RadioRow",
       "type": "object"
     }
   },
   "properties": {
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "guest_networks": {
       "items": {
         "$ref": "#/$defs/GuestRow"
       },
-      "title": "Guest Networks",
       "type": "array"
     },
     "radios": {
       "items": {
         "$ref": "#/$defs/RadioRow"
       },
-      "title": "Radios",
       "type": "array"
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
     "system": {
-      "title": "System",
       "type": "string"
     }
   },
@@ -255,6 +230,5 @@
     "radios",
     "guest_networks"
   ],
-  "title": "WifiPayload",
   "type": "object"
 }

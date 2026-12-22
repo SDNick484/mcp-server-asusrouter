@@ -4,6 +4,7 @@ order, the lifespan, and the contract snapshot helper."""
 from __future__ import annotations
 
 import datetime
+import json
 from dataclasses import replace
 
 import pytest
@@ -21,7 +22,7 @@ from asusrouter_mcp.errors import NotConfigured, Unreachable
 from asusrouter_mcp.reads.common import envelope, run_read, tool_error
 from asusrouter_mcp.server import TOOL_ORDER, build_server
 
-from .contract import assert_schema_snapshot
+from .contract import assert_schema_snapshot, render
 from .simdata import CFG
 
 pytestmark = pytest.mark.anyio
@@ -170,6 +171,27 @@ async def test_lifespan_without_config_has_nothing_to_close():
 
 
 # --- the contract snapshot helper ------------------------------------------------------------------------------
+def test_a_snapshot_leaves_out_titles_but_not_a_field_called_title():
+    field = {"type": "string"}
+    untitled = {
+        "type": "object",
+        "properties": {"title": field, "properties": {"type": "object", "properties": {"title": field}}},
+        "$defs": {"title": {"anyOf": [field, {"type": "null"}]}},
+    }
+    titled = {
+        "title": "Example",
+        "type": "object",
+        "properties": {
+            "title": {**field, "title": "Title"},
+            "properties": {
+                "type": "object",
+                "title": "Properties",
+                "properties": {"title": {**field, "title": "Title"}},
+            },
+        },
+        "$defs": {"title": {"title": "T", "anyOf": [{**field, "title": "S"}, {"type": "null"}]}},
+    }
+    assert json.loads(render(titled)) == json.loads(render(untitled)) == untitled
 
 
 class _Payload(TypedDict):

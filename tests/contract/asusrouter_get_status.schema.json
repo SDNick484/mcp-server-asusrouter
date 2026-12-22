@@ -3,11 +3,9 @@
     "ClientCounts": {
       "properties": {
         "online": {
-          "title": "Online",
           "type": "integer"
         },
         "wired": {
-          "title": "Wired",
           "type": "integer"
         },
         "wireless": {
@@ -21,7 +19,6 @@
               "6GHz"
             ]
           },
-          "title": "Wireless",
           "type": "object"
         }
       },
@@ -30,7 +27,6 @@
         "wired",
         "wireless"
       ],
-      "title": "ClientCounts",
       "type": "object"
     },
     "StatusWarning": {
@@ -44,11 +40,9 @@
             "insecure_http",
             "data_stale"
           ],
-          "title": "Code",
           "type": "string"
         },
         "message": {
-          "title": "Message",
           "type": "string"
         }
       },
@@ -56,20 +50,17 @@
         "code",
         "message"
       ],
-      "title": "StatusWarning",
       "type": "object"
     }
   },
   "properties": {
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "capabilities": {
       "items": {
         "type": "string"
       },
-      "title": "Capabilities",
       "type": "array"
     },
     "clients": {
@@ -83,8 +74,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Cpu Percent"
+      ]
     },
     "firmware": {
       "anyOf": [
@@ -94,22 +84,18 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Firmware"
+      ]
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "hint": {
-      "title": "Hint",
       "type": "string"
     },
     "limitations": {
       "items": {
         "type": "string"
       },
-      "title": "Limitations",
       "type": "array"
     },
     "model": {
@@ -120,8 +106,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Model"
+      ]
     },
     "nodes": {
       "additionalProperties": {
@@ -134,14 +119,12 @@
           "offline"
         ]
       },
-      "title": "Nodes",
       "type": "object"
     },
     "problems": {
       "items": {
         "type": "string"
       },
-      "title": "Problems",
       "type": "array"
     },
     "ram_percent": {
@@ -152,15 +135,12 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Ram Percent"
+      ]
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
     "status": {
@@ -168,11 +148,9 @@
         "ok",
         "not_configured"
       ],
-      "title": "Status",
       "type": "string"
     },
     "system": {
-      "title": "System",
       "type": "string"
     },
     "uptime_seconds": {
@@ -183,8 +161,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Uptime Seconds"
+      ]
     },
     "wan_up": {
       "anyOf": [
@@ -194,14 +171,12 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Wan Up"
+      ]
     },
     "warnings": {
       "items": {
         "$ref": "#/$defs/StatusWarning"
       },
-      "title": "Warnings",
       "type": "array"
     }
   },
@@ -212,6 +187,5 @@
     "status",
     "problems"
   ],
-  "title": "StatusPayload",
   "type": "object"
 }

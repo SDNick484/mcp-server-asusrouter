@@ -8,11 +8,9 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Address Present"
+      ]
     },
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "connection_type": {
@@ -30,22 +28,18 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Connection Type"
+      ]
     },
     "dns": {
       "items": {
         "type": "string"
       },
-      "title": "Dns",
       "type": "array"
     },
     "gateway": {
-      "title": "Gateway",
       "type": "string"
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "internet_up": {
@@ -56,11 +50,9 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Internet Up"
+      ]
     },
     "ip": {
-      "title": "Ip",
       "type": "string"
     },
     "link_up": {
@@ -71,19 +63,15 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Link Up"
+      ]
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
     "system": {
-      "title": "System",
       "type": "string"
     },
     "uptime_seconds": {
@@ -94,8 +82,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Uptime Seconds"
+      ]
     },
     "wan_unit": {
       "anyOf": [
@@ -105,8 +92,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Wan Unit"
+      ]
     }
   },
   "required": [
@@ -120,6 +106,5 @@
     "uptime_seconds",
     "address_present"
   ],
-  "title": "WanPayload",
   "type": "object"
 }
