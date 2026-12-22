@@ -20,7 +20,15 @@ from typing_extensions import TypedDict
 from ..config import Config
 from ..context import AppContext
 from ..data import RouterData
-from ..derive import Backhaul, Band, NodeState, band_from_connection_key, decode_backhaul, node_state
+from ..derive import (
+    Backhaul,
+    Band,
+    NodeState,
+    backhaul_details,
+    band_from_connection_key,
+    decode_backhaul,
+    node_state,
+)
 from ..remote import tier
 from ..tools import READ_ONLY
 from .common import Envelope, envelope, run_read
@@ -55,6 +63,9 @@ class NodeRow(TypedDict):
     state_evidence: list[str]
     backhaul: Backhaul | None  # None for the router, which has no backhaul
     re_path: str | None  # the raw value the backhaul was read from; None when the router reports none
+    backhaul_rssi_dbm: int | None  # the node's uplink signal on a wireless backhaul; None otherwise or when unreported
+    backhaul_link_rate_mbps: int | None  # the uplink rate on an ethernet backhaul; None otherwise or when unreported
+    backhaul_parent: str | None  # the MAC of the node the backhaul goes to; None when the router names no one
     ports: list[PortRow]
     client_counts: ClientCounts
 
@@ -124,6 +135,7 @@ async def build_topology(data: RouterData, config: Config) -> TopologyPayload:
         ports = ports_by_node.get(mac)
         state, evidence = node_state(record, ports, counts["total"])
         backhaul, re_path = decode_backhaul(record)
+        details = backhaul_details(record, records, backhaul)
         rows.append(
             {
                 "mac": mac,
@@ -136,6 +148,9 @@ async def build_topology(data: RouterData, config: Config) -> TopologyPayload:
                 "state_evidence": evidence,
                 "backhaul": None if is_router else backhaul,
                 "re_path": re_path or None,
+                "backhaul_rssi_dbm": None if is_router else details["rssi_dbm"],
+                "backhaul_link_rate_mbps": None if is_router else details["link_rate_mbps"],
+                "backhaul_parent": None if is_router else details["parent_mac"],
                 "ports": [_port_row(pid, fields) for pid, fields in (ports or {}).items()],
                 "client_counts": counts,
             }
@@ -161,8 +176,13 @@ def register(mcp: MCPServer, ctx: AppContext) -> None:
           up or clients are attached under it, so it is likely alive with its management services down), or
           `offline` (reported offline with no sign of life). `state_evidence` lists what was seen
           (`port_link_up`, `clients_attached`, `port_labels_blank`).
-        - `backhaul` is `ethernet`, a band, or `unknown` (the router does not say); `re_path` is the raw value it
-          was read from. A blank value from the router is null here, never a guess.
+        - `backhaul` is `ethernet`, a band (`2.4GHz`, `5GHz`, `6GHz`), `mlo`, or `unknown` (the router does not say,
+          says two things, or the node is stale or offline); `re_path` is the raw value it was read from.
+        - `backhaul_rssi_dbm` is the node's uplink signal on a wireless backhaul, `backhaul_link_rate_mbps` the
+          uplink rate on an ethernet one, and `backhaul_parent` the MAC of the node it connects to. Each is null for
+          the router, for the other kind of backhaul, and whenever the router does not report it. They follow the
+          upstream library's reading and are not yet confirmed on a router (ASSUMPTION AR-015).
+        - A blank value from the router is null here, never a guess.
         </important_notes>
         """
         return await run_read(ctx, lambda data: build_topology(data, ctx.config))

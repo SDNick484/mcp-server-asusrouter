@@ -40,9 +40,40 @@
                 "2.4GHz",
                 "5GHz",
                 "6GHz",
+                "mlo",
                 "unknown"
               ],
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backhaul_link_rate_mbps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backhaul_parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backhaul_rssi_dbm": {
+          "anyOf": [
+            {
+              "type": "integer"
             },
             {
               "type": "null"
@@ -137,6 +168,9 @@
         "state_evidence",
         "backhaul",
         "re_path",
+        "backhaul_rssi_dbm",
+        "backhaul_link_rate_mbps",
+        "backhaul_parent",
         "ports",
         "client_counts"
       ],
