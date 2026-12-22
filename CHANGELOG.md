@@ -36,4 +36,5 @@
 
 ### Changed
 
+- The tests' output schema snapshots leave out titles, which the MCP SDK stopped listing in 2.4.0, so the suite passes on both 2.3 and 2.4. Nothing in a payload changed.
 - The Alpine service starts the server with `python -m asusrouter_mcp` from the venv beside `run.sh`, and its OpenRC script uses `/opt/mcp-server-asusrouter/current` when it exists (release mode). A plain `install.sh` install behaves as before.
