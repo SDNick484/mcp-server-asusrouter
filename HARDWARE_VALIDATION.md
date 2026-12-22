@@ -1,7 +1,7 @@
 # Hardware validation checklist
 
 Every router behaviour this server relies on and has not seen confirmed is in the registry
-(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-014`), and all of it is `simulator-only`: it came from one
+(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-017`), and all of it is `simulator-only`: it came from one
 read-only capture of one ZenWiFi BT8 router with one ZenWiFi BD5 node, replayed through a simulator. This checklist is
 how each one is confirmed or overturned against a real router.
 
@@ -93,6 +93,7 @@ report, and if it contradicts what the code does, file an issue; if code depends
 | AR-012 | 15 |
 | AR-013 | 7 |
 | AR-014 | 8 |
+| AR-017 | 18, 19 |
 
 Not tied to an AR id: steps 1, 2, 5, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
 node). Needing a physical action: 10, 11, 12, and 19 (19 is a service interruption).
@@ -455,26 +456,30 @@ long: a lockout needs the router's own wait.
 
 ### Step 18: WAN state on a healthy connection
 
-**Verifies:** AR-009 (the up values).
+**Verifies:** AR-009 (the up values), AR-017 (the up values).
 
 **Kind:** run now
 
 **Do:** With the WAN connected, call `asusrouter_get_wan`. In the web UI, read the WAN page (WAN, Internet Connection)
 and the Network Map's internet status: whether the WAN is connected, its connection type, and the uptime. Compare
 `link_up`, `internet_up`, `connection_type`, `wan_unit`, and `uptime_seconds`. If dual WAN is configured, note which
-unit the web UI shows as the one in use.
+unit the web UI shows as the one in use. Also write down `state`, `stop_reason`, and `no_physical_link`, and the three
+raw values behind them (`wan{n}_state_t`, `wan{n}_sbstate_t`, and `wan{n}_auxstate_t` for the unit in use, from a
+capture kept outside the repo).
 
 **Confirms:** `link_up` is `true` and `internet_up` is `true` as the web UI shows a connected WAN, `connection_type` is
-the web UI's connection type, `wan_unit` is the unit in use, and `uptime_seconds` matches the router's uptime.
+the web UI's connection type, `wan_unit` is the unit in use, and `uptime_seconds` matches the router's uptime. `state` is
+`connected`, `stop_reason` is `none`, and `no_physical_link` is `false`, from raw values 2, 0, and 0.
 
 **Contradicts:** `link_up` or `internet_up` is `false` while the web UI shows connected, `connection_type` is wrong, or
-`wan_unit` is not the unit the web UI shows in use.
+`wan_unit` is not the unit the web UI shows in use. Or `state` is anything but `connected`, `stop_reason` anything but
+`none`, or `no_physical_link` `true`, while the web UI shows connected.
 
-**Record:** AR-009, with step 19. On its own, this step records nothing.
+**Record:** AR-009 and AR-017, with step 19. On its own, this step records nothing.
 
 ### Step 19: WAN down, and failover when dual WAN is set up
 
-**Verifies:** AR-009 (the down values, and the connecting and failed-over values).
+**Verifies:** AR-009 (the down values, and the connecting and failed-over values), AR-017 (the down values).
 
 **Kind:** needs a physical action, service interruption. The internet is down while it runs, and the router briefly
 loses its WAN. The router and its LAN stay up, so the server can still read it.
@@ -483,18 +488,28 @@ loses its WAN. The router and its LAN stay up, so the server can still read it.
 then call `asusrouter_get_wan` and `asusrouter_get_status`, and check the web UI's Network Map (internet status). Call
 again every 30 seconds for a minute and a half, to catch a connecting state. Plug the cable back in, and call every 30
 seconds until the web UI shows it connected, noting what appears on the way. If dual WAN is configured, repeat with the
-second unit's cable (or take the primary down to see the failover) and read `wan_unit`.
+second unit's cable (or take the primary down to see the failover) and read `wan_unit`. On every call, also write down
+`state`, `stop_reason`, and `no_physical_link` with the raw `wan{n}_state_t`, `wan{n}_sbstate_t`, and
+`wan{n}_auxstate_t` behind them, and compare them with what the web UI's WAN page and Network Map say (the web UI's
+own wording for why it is disconnected, such as no cable, no response, or an authentication failure). This step does not change any
+setting, so only the faults that happen on their own (an unplugged cable, an upstream outage) can be compared.
 
 **Confirms:** With the cable out, `link_up` is `false` and `internet_up` is `false` (and `wan_down` shows in the status
 warnings) and the web UI shows disconnected. After it is plugged back in, both return to `true` once the web UI shows it
 connected, with `internet_up` possibly `false` for a short time while the router reconnects. With dual WAN, `wan_unit`
-names the unit the web UI shows as in use.
+names the unit the web UI shows as in use. With the cable out, `no_physical_link` is `true` and `state` is not
+`connected` (the raw values recorded), and `stop_reason` and `no_physical_link` agree with the web UI's reason. If
+`link_internet` still reads 2 at that moment, `internet_up` is `false` anyway.
 
 **Contradicts:** `link_up` or `internet_up` stays `true` with the cable out, `link_up` is `false` while the cable is in
-and the web UI shows connected, or `wan_unit` names the wrong unit.
+and the web UI shows connected, or `wan_unit` names the wrong unit. Or `state`, `stop_reason`, or `no_physical_link`
+disagrees with the web UI (for example `no_physical_link` `false` with the cable out, or a state named that the web UI
+does not show), or a raw value fell outside the tables and came out as `unknown`.
 
-**Record:** AR-009, with step 18: `hardware-verified` with the note saying what each state showed (including whether a
-connecting state was seen, and whether dual WAN was tried), or `hardware-contradicted` with the values seen.
+**Record:** AR-009 and AR-017, with step 18: `hardware-verified` with the note saying what each state showed (including
+whether a connecting state was seen, which raw values were seen, and whether dual WAN was tried), or
+`hardware-contradicted` with the values seen. AR-017 stays `simulator-only` for the values that were never seen (only
+the ones recorded are confirmed): say so in its note.
 
 ### Step 20: Firmware versions per node
 

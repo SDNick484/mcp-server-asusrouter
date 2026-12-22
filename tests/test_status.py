@@ -11,10 +11,13 @@ from mcp import Client
 
 from asusrouter_mcp.config import load_config
 from asusrouter_mcp.context import AppContext
+from asusrouter_mcp.data import GROUP_SOURCES
 from asusrouter_mcp.reads.status import build_status
+from asusrouter_mcp.reads.wan import build_wan
 from asusrouter_mcp.server import build_server
 
 from .contract import assert_schema_snapshot
+from .fixtureset import read_fixture
 from .simdata import CFG, CFG_INSECURE
 
 pytestmark = pytest.mark.anyio
@@ -25,6 +28,17 @@ FULL = {
     "ASUSROUTER_PASSWORD": "s3cret-pw",
     "ASUSROUTER_TLS_SHA256": "ab" * 32,
 }
+
+
+def hook_wan(**changes) -> str:
+    """The healthy fixture's ``hook_wan`` answer with ``changes`` applied (a value of ``None`` removes the key)."""
+    body = json.loads(read_fixture("healthy", "hook_wan.json").lstrip("\ufeff"))
+    for key, value in changes.items():
+        if value is None:
+            body.pop(key, None)
+        else:
+            body[key] = value
+    return json.dumps(body)
 
 
 def codes(payload) -> set[str]:
@@ -162,18 +176,59 @@ async def test_status_never_carries_wan_addresses_or_secrets(healthy):
 
 
 async def test_status_wan_down(sim_router):
-    sim = await sim_router("healthy")
-    data, _ = await sim.data.fetch("status")
-    down = {**data["devicemap"], "wan": {**data["devicemap"]["wan"], "link_internet": "1"}}
-    status = await _status_with(sim.data, "status", devicemap=down)
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(link_internet="1")})
+    status = await build_status(sim.data, CFG)
     assert status["wan_up"] is False and "wan_down" in codes(status)
 
 
 async def test_status_wan_unknown_is_not_down(sim_router):
     sim = await sim_router("healthy")
-    status = await _status_with(sim.data, "status", devicemap={"sys": {"uptimeStr": "x"}})
+    status = await _status_with(
+        sim.data, "status", devicemap={"sys": {"uptimeStr": "x"}}, hook_wan={"get_wan_unit": "0"}
+    )
     assert status["wan_up"] is None and "wan_down" not in codes(status)
     assert status["uptime_seconds"] is None
+
+
+# The same cases as test_wan.INTERNET_CASES, plus a missing unit: status and WAN give one answer (ASSUMPTION AR-017).
+AGREEMENT_CASES = [
+    {},
+    {"wan0_state_t": "3"},  # the stale flag: link_internet 2 while the unit is disconnected
+    {"wan0_state_t": "1"},
+    {"wan0_sbstate_t": "2"},
+    {"wan0_auxstate_t": "1"},
+    {"wan0_auxstate_t": "2"},
+    {"wan0_state_t": "99"},
+    {"wan0_state_t": None},
+    {"link_internet": "1"},
+    {"link_internet": None},
+    {"link_internet": None, "wan0_state_t": "3"},
+    {"get_wan_unit": None},
+]
+
+
+@pytest.mark.parametrize("changes", AGREEMENT_CASES)
+async def test_status_agrees_with_the_wan_tool(sim_router, changes):
+    sources = {"hook_wan": hook_wan(**changes)}
+    sim = await sim_router("healthy", sources=sources)
+    assert (await build_status(sim.data, CFG))["wan_up"] is (await build_wan(sim.data, CFG))["internet_up"]
+
+
+@pytest.mark.parametrize("changes", [{"wan0_state_t": "3"}, {"wan0_sbstate_t": "2"}, {"wan0_auxstate_t": "1"}])
+async def test_status_warns_wan_down_on_the_stale_flag(sim_router, changes):
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(**changes)})
+    status = await build_status(sim.data, CFG)
+    assert status["wan_up"] is False and "wan_down" in codes(status)
+
+
+async def test_status_wan_unit_not_reported_keeps_the_old_answer(sim_router):
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan0_state_t=None)})
+    assert (await build_status(sim.data, CFG))["wan_up"] is True
+
+
+def test_status_group_reads_hook_wan():
+    # The unit's own state lives in hook_wan. The source is cached by name, so a fresh answer costs no new request.
+    assert "hook_wan" in GROUP_SOURCES["status"]
 
 
 async def test_status_missing_hook_answers_are_unknown_not_guessed(sim_router):

@@ -144,6 +144,22 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "convention and the shape of get_allclientlist.",
         "low",
     ),
+    Assumption(
+        "AR-017",
+        "The unit in use's own state tells why the WAN is down, as the asusrouter library reads it: wan{n}_state_t "
+        "0 initializing, 1 connecting, 2 connected, 3 disconnected, 4 stopped, 5 disabled, 6 stopping; "
+        "wan{n}_sbstate_t (the stop reason) 0 none, 1 PPP no response, 2 PPP authentication failed, 3 DHCP "
+        "deconfigured, 4 invalid IP address, 5 manual, 6 system error, 7 IP and gateway conflict, 8 meter limit, 9 "
+        "PIN code error, 10 PPP lack of activity, 11 data limit, 12 USB scan; wan{n}_auxstate_t 0 none, 1 no "
+        "physical link, 2 no internet activity. A unit is connected when its state is connected, its stop reason "
+        "is none, and its auxiliary state is not no physical link, and link_internet 2 alone does not make the "
+        "internet up because it can be stale.",
+        "The library's tables and rule (asusrouter 2.0.2, modules.common.wan and modules.wan.source, which cites "
+        "the firmware web UI's own rule). Phase 0 captures: unit 0 in use and up showed state 2, stop reason 0, and "
+        "auxiliary state 0 (unit 1 was not in use and showed state 4). No other value, and no down, connecting, or "
+        "failed-over WAN, was captured.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)
