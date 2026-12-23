@@ -13,7 +13,7 @@ It never writes. Version 1 has no code path that changes the router: no write me
 and a test that fails if the source names a write endpoint. See [What it will never do](#what-it-will-never-do) and
 [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md).
 
-Status: version 0.1.0, not yet released. What it knows about the router comes from one read-only capture of one pair
+Status: version 0.1.0, the first release. What it knows about the router comes from one read-only capture of one pair
 of devices, replayed through a simulator, and from a first hardware pass on that same pair (2026-12-04), which
 confirmed five of the sixteen router behaviours it relies on. The other eleven are still
 [unconfirmed on hardware](#what-is-not-yet-confirmed); the [hardware checklist](HARDWARE_VALIDATION.md) has a step for each
@@ -65,11 +65,11 @@ capture alone.
 
 ## Install
 
-Until the first release is on PyPI, install from the repository. In a virtual environment, on Linux or macOS:
+In a virtual environment, on Linux or macOS:
 
 ```sh
 python3 -m venv ~/.venvs/asusrouter && . ~/.venvs/asusrouter/bin/activate
-pip install git+https://github.com/SDNick484/mcp-server-asusrouter
+pip install mcp-server-asusrouter
 mcp-server-asusrouter --version
 ```
 
@@ -77,12 +77,13 @@ On Windows 11, in PowerShell (the Start menu, then "PowerShell"; run it as yours
 
 ```powershell
 py -3 -m venv $HOME\.venvs\asusrouter
-& $HOME\.venvs\asusrouter\Scripts\pip install git+https://github.com/SDNick484/mcp-server-asusrouter
+& $HOME\.venvs\asusrouter\Scripts\pip install mcp-server-asusrouter
 & $HOME\.venvs\asusrouter\Scripts\mcp-server-asusrouter --version
 ```
 
-After the release it is `pip install mcp-server-asusrouter`. Upgrading is the same command with `--upgrade`; every
-release bumps the version, because pip treats a same-version install as already satisfied.
+For the newest code instead, install `git+https://github.com/SDNick484/mcp-server-asusrouter`. Upgrading is the same
+command with `--upgrade`; every release bumps the version, because pip treats a same-version install as already
+satisfied.
 
 For an always-on server, the primary deploy is an OpenRC service on Alpine, set up by one script that never overwrites
 your env file:
