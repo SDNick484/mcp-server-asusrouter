@@ -1,9 +1,13 @@
 # Hardware validation checklist
 
-Every router behaviour this server relies on and has not seen confirmed is in the registry
-(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-017`), and all of it is `simulator-only`: it came from one
+Every router behaviour this server relies on that it could not take from documentation is in the registry
+(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-017`). Each starts as `simulator-only`: it came from one
 read-only capture of one ZenWiFi BT8 router with one ZenWiFi BD5 node, replayed through a simulator. This checklist is
 how each one is confirmed or overturned against a real router.
+
+**Where it stands.** The first pass ran on 2026-12-04 on that same pair of devices. Steps 1 to 4, 6 to 9, 13 to 16, 18,
+and 20 have run. Step 10 was started and not finished. Steps 11, 12, 17, and 19 have not run, and steps 5 and 21 to 23
+are deferred. [Results](#results) has the outcome for each id, and each step that ran has a dated Result under it.
 
 It is run by a person at the router together with an assistant, one step at a time. Each step stands alone: it says
 which ids it verifies, what to do, what to compare it with in the router's web UI, what result confirms the claim, what
@@ -99,6 +103,34 @@ report, and if it contradicts what the code does, file an issue; if code depends
 Not tied to an AR id: steps 1, 2, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
 node). Needing a physical action: 10, 11, 12, and 19 (19 is a service interruption).
 
+## Results
+
+The pass of 2026-12-04: a ZenWiFi BT8 router (firmware 3.0.0.6.102_58601) with one ZenWiFi BD5 node on a cable
+(firmware 3.0.0.6.102_58395). The six tools were called through the deployed server, and each answer was compared with
+the router's web UI, read in the owner's logged-in browser session. Nothing was saved or pressed in the web UI.
+
+| Id | Steps | Status | What the pass saw |
+|---|---|---|---|
+| AR-001 | 3 | `hardware-verified` | The node on a cable read `ethernet` with `re_path` 16. |
+| AR-002 | 23 | `simulator-only` | Not run: no node was stuck. |
+| AR-003 | 7 | `hardware-verified` | All three bands matched the web UI. |
+| AR-004 | 14 | `hardware-verified` | The same 10 clients were guests in the web UI and in the payload. |
+| AR-005 | 17 | `simulator-only` | Not run: it needs a second device. |
+| AR-006 | 22 | `simulator-only` | Not run: it needs a firmware update. The baseline was taken in step 1. |
+| AR-007 | 20, 23 | `simulator-only` | Step 20 confirmed the online-node case. Step 23 has not happened. |
+| AR-008 | 4 | `simulator-only` | The router was named by its LAN MAC, so the fallback this covers never ran. |
+| AR-009 | 18, 19 | `simulator-only` | Step 18 confirmed the up values. Step 19 was skipped. |
+| AR-010 | 21 | `simulator-only` | Not run: no update was on offer. |
+| AR-011 | 9, 10, 11, 12, 13 | `simulator-only` | Steps 9 and 13 confirmed placement and bands. Steps 10 to 12 are open. |
+| AR-012 | 15 | `hardware-verified` | The rates are megabits per second, seen from the node. The claim was corrected to say so. |
+| AR-013 | 7 | `hardware-verified` | The hidden and visible networks matched. Interface names were not checked. |
+| AR-014 | 8 | `simulator-only` | Channel, width, and clients per band matched. Guest expiry and LAN access could not be checked. |
+| AR-015 | 3, 5 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 3. Step 5 needs a wireless backhaul. |
+| AR-017 | 18, 19 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 18. Step 19 has not run. |
+
+Found outside the registry: the client counts of the three tools disagree with each other and, for two of them, with
+the web UI's Network Map (step 9). No step contradicted an assumption.
+
 ## Steps
 
 ### Step 1: Doctor, pin, and login
@@ -119,6 +151,10 @@ exits 0, and the fingerprint matches the one the browser shows.
 wrong, the credentials are wrong, or something else is answering at the address. Fix that before any other step.
 
 **Record:** Nothing in the registry. Put the model, the firmware, and the date in the pass report.
+
+**Result (2026-12-04):** confirmed. ZenWiFi BT8, firmware 3.0.0.6.102_58601. The owner ran `doctor --login` on the
+server's host: the three OK lines, exit 0. The owner compared the fingerprint with the certificate the browser showed,
+and it matched. The owner holds the step 22 baseline; it is not in the repository.
 
 ### Step 2: Status on a healthy mesh
 
@@ -143,6 +179,11 @@ this firmware, or node counts that disagree with the AiMesh page.
 
 **Record:** Nothing in the registry. Write the result in the pass report. If a hook argument is refused or the uptime
 form differs, file an issue: the parser needs a change.
+
+**Result (2026-12-04):** confirmed, except the client count. `uptime_seconds` matched the System Log page to the second
+(the two reads were 7 seconds apart and 7 seconds different, at 35 days of uptime). `ram_percent` was 57 on both. The
+model, the firmware, and one node online matched. `cpu_percent` was a number (31.4) and was not compared, since it is
+the share since boot. `clients.online` did not match Network Map: see step 9.
 
 ### Step 3: Topology on a healthy mesh, ethernet backhaul
 
@@ -169,6 +210,14 @@ actual backhaul. AR-015: write the link rate result in the pass report; the id c
 too (see the rules above), or if this half is contradicted, in which case set `hardware-contradicted` and write the
 letter code the router sent (the payload shows only the Mbps) and the speed the web UI showed.
 
+**Result (2026-12-04):** confirmed. The AiMesh page showed the node's uplink as ethernet at 1 Gbps, and the payload had
+`backhaul: "ethernet"`, `re_path` 16, `state: "online"`, and empty `state_evidence`. AR-001 is `hardware-verified`.
+
+**Reading (2026-12-22):** the same pair on the same firmware, through the deployed server, after the backhaul fields were
+added. The node had `backhaul: "ethernet"`, `re_path` 16, `backhaul_link_rate_mbps` 1000, a null `backhaul_rssi_dbm`,
+and the router's MAC as `backhaul_parent`. This is the server's own answer: the web UI was not read that day. The rate
+is the 1 Gbps the AiMesh page showed on 2026-12-04. AR-015 stays `simulator-only`.
+
 ### Step 4: The router's own row and the node order
 
 **Verifies:** AR-008. It also covers whether the router's `lan_hwaddr` is its mesh MAC in the node list on this model.
@@ -187,6 +236,11 @@ router's MAC in the payload matches neither the web UI's LAN MAC nor its label M
 
 **Record:** AR-008: `hardware-verified` or `hardware-contradicted`. In the note say whether the match was by LAN MAC or
 by label MAC, since AR-008 is only the fallback when neither matches.
+
+**Result (2026-12-04):** the `router` row was first and its `mac` was the LAN MAC the web UI shows; the node's `mac` and
+`label` matched the AiMesh page. AR-008 stays `simulator-only` all the same, by the owner's decision: the match was by
+LAN MAC, so the fallback AR-008 covers never ran, and the tool sorts the router first whatever order the router sends,
+so the raw order cannot be seen from the payload. Confirming AR-008 needs the raw onboarding answer.
 
 ### Step 5: Other `re_path` values and a wireless backhaul node
 
@@ -215,6 +269,8 @@ band, once every part was checked. A `re_path` in the table that no node used wa
 narrow the claim in a follow-up before verifying it. If contradicted, set `hardware-contradicted` and write what the router sent (the raw `re_path`, which `rssi`
 field held the signal, and the unit) and the code stops relying on that part in a follow-up.
 
+**Result (2026-12-04):** not run. Deferred: the one node is on a cable.
+
 ### Step 6: The wireless data arrives in one request
 
 **Verifies:** none (not tied to an AR id). Covers the single large `hook_wlan` request (one `appGet.cgi` call with every
@@ -233,6 +289,10 @@ work, or radios with every field null. That would mean the router refuses or tru
 
 **Record:** Nothing in the registry. Write the result in the pass report. If the request is refused, file an issue: it
 must be split into smaller requests.
+
+**Result (2026-12-04):** confirmed, without the restart. The first `asusrouter_get_wifi` call of the session came back
+fresh (`stale: false`) with three radios, each with an `interface`, `band`, and `ssid`, and no error. The cache is
+filled only by a successful request, so a fresh answer means the single large request was accepted.
 
 ### Step 7: Band labels, the visible network, and the hidden backhaul network
 
@@ -259,6 +319,11 @@ shows for that band, or `hidden` is `false` for a network the web UI lists as no
 Wireless page". If the interface names could not be read, say so in the AR-013 note. On a contradiction, write the
 band or SSID seen.
 
+**Result (2026-12-04):** confirmed. The three radios read 2.4 GHz, 5 GHz, and 6 GHz as the web UI names them. Each
+`fronthaul_ssid` was the name the web UI shows for that band, and each radio's own `ssid` had `hidden: true` and was not
+listed as a network. AR-003 and AR-013 are `hardware-verified`. The interface names and their unit order were not read
+from the web UI, and the AR-013 note says so.
+
 ### Step 8: Radio settings against the web UI
 
 **Verifies:** AR-014.
@@ -284,6 +349,12 @@ do not match.
 cannot be checked here leaves the id `simulator-only`. The code may translate `width` to megahertz in a later change,
 using the mapping.
 
+**Result (2026-12-04):** partly confirmed; AR-014 stays `simulator-only`. `channel` was `null` on the one band the web
+UI had on Auto (6 GHz) and the fixed number on the other two. The `width` mapping seen: `2` is 40 MHz (2.4 GHz), and `1`
+is the widest automatic setting, 20/40/80/160 MHz on 5 GHz and 20/40/80/160/320 MHz on 6 GHz (the web UI's own option
+values are these codes). `clients` per band was 20, 5, and 1, the web UI's band totals less the node's. The one guest
+network has no time limit and its LAN access setting was not read, so `expires` and `lan_access` are unchecked.
+
 ### Step 9: Clients per node against the web UI's client list
 
 **Verifies:** AR-011. Also covers the router's wired lists, which hold clients seen behind a node, being deduplicated the
@@ -307,6 +378,22 @@ client that joined between the two reads.
 **Record:** AR-011 only after steps 10 to 13 have results too. Write mismatches (placeholder names only) in the pass
 report.
 
+**Result (2026-12-04):** placement confirmed, counts not. Every client in the web UI's Network Map client list (52: 20
+wired, and 23, 8, and 1 on the three bands) had the same connection type, band, and node in `asusrouter_list_clients`,
+including the 6 on the node, which matched the AiMesh page's list for it. The counts differed:
+
+- `asusrouter_list_clients` returned the web UI's clients plus two rows it does not show: the AiMesh node itself, as a
+  wired client of the router, and one MAC with no record (no address, no name, `guest: null`) listed as online and
+  wired. Apart from those it is the tool that matches Network Map.
+- `asusrouter_get_status` reported 45 to 48 online over several reads (13 to 16 wired), 6 or 7 wired clients short of
+  Network Map. It counts only the per-node attachment lists, and several online wired clients are in none of them. Its
+  total equals the AiMesh page's (39 on the router and 6 on the node).
+- `asusrouter_get_topology` summed to 52 to 54, close to Network Map by coincidence: the router's wired count includes
+  the node's 6 wireless clients a second time and leaves out the same wired clients the status does.
+
+No client was on the wrong node or of the wrong type, so this does not contradict AR-011, which waits on steps 10 to 12.
+The counts are issue #36 (one definition of an online client across the three tools).
+
 ### Step 10: A wired client behind a switch, and one on a node's port
 
 **Verifies:** AR-011 (an online wired client in no node's list is on the router).
@@ -325,6 +412,11 @@ node's port has the node's MAC as `node_mac`. Neither needed any wireless parent
 placed on a node or has a null `node_mac`.
 
 **Record:** AR-011, with step 9 and steps 11 to 13: note which cases were seen.
+
+**Result (2026-12-04):** started, not finished. Three wired clients were plugged in during the pass and all three were
+credited to the router, as the web UI showed, but which of them sat behind a switch was not written down, and the cable
+to the node's port turned out to be faulty: the node's spare port showed its link down and the web UI listed no wired
+device on the node. To be run again.
 
 ### Step 11: Moving a wireless client between nodes
 
@@ -346,6 +438,8 @@ flips to the wrong node while the client is listed under both.
 
 **Record:** AR-011, with steps 9, 10, 12, and 13.
 
+**Result (2026-12-04):** not run.
+
 ### Step 12: A client that goes offline
 
 **Verifies:** AR-011 (a record that says offline beats being listed under a node).
@@ -363,6 +457,8 @@ is the router's lag, not a fault.
 is offline with a node or band filled in.
 
 **Record:** AR-011, with steps 9 to 11 and 13.
+
+**Result (2026-12-04):** not run.
 
 ### Step 13: Wired or wireless, and the band, per client
 
@@ -386,6 +482,11 @@ model and what the client reports.
 
 **Record:** AR-011, with steps 9 to 12. A null band on an online wireless client is also an issue to file.
 
+**Result (2026-12-04):** confirmed. With `connection` set to `wired`, 22 rows, each `wired` with a null `band`. With
+`wireless`, 30 rows, none with a null `band`, and each row's band was the one the web UI shows for that client. Of the
+band filters only `6GHz` was called on its own, and it returned the one client the web UI shows there. The comparison
+was with the web UI; a client's own Wi-Fi status was not read for each band. Recorded with AR-011 when steps 10 to 12 have results.
+
 ### Step 14: Guest clients
 
 **Verifies:** AR-004.
@@ -405,6 +506,11 @@ mistaken for a main client (or the reverse) because of a number at the end of th
 slot number in a way that gives the wrong answer.
 
 **Record:** AR-004: `hardware-verified` or `hardware-contradicted`, with the slot number and band in the `note`.
+
+**Result (2026-12-04):** confirmed. The web UI's guest network page listed 10 clients, and they were the same 10 the
+payload flagged `guest: true`, each on the same band (8 on 2.4 GHz, 2 on 5 GHz; one attached to the node). The guest
+network is slot `index` 2 on both bands. Every other client was `guest: false`, except the one MAC with no record, which
+is `null`. AR-004 is `hardware-verified`.
 
 ### Step 15: Link rates and their unit and direction
 
@@ -428,6 +534,13 @@ or numbers on a wired client.
 **Record:** AR-012: `hardware-verified` with the unit and direction in the `note`, or `hardware-contradicted` saying what
 the numbers turned out to be. Until then the payload states no unit. Giving it one is a later code change.
 
+**Result (2026-12-04):** confirmed, with the unit and direction now known, and the claim corrected to state them. The
+web UI's client list shows the same two numbers per client as Tx and Rx rates in Mbps, and its Tx equals `tx_rate`. One
+5 GHz laptop's own link report gave about 720 Mbit/s receive and 144 Mbit/s transmit while the payload had `tx_rate` 648
+and `rx_rate` between 144 and 216: megabits per second, seen from the node (`tx_rate` is node to client). Wired rows had
+both null. One client on one band was compared with its own reading. AR-012 is `hardware-verified`. The payload still
+states no unit.
+
 ### Step 16: Time connected
 
 **Verifies:** none (not tied to an AR id). Covers `wlConnectTime` in formats beyond `HH:MM:SS`, such as a day count.
@@ -443,6 +556,10 @@ shows its connection time). Compare `connected_seconds` with it.
 
 **Record:** Nothing in the registry. Write the router's format for a long connection in the pass report; if the server
 reads it as unknown, file an issue.
+
+**Result (2026-12-04):** confirmed. The web UI shows a long connection as hours, minutes, and seconds with the hours
+running past 24 (over 200 hours for one client), not as a day count. `connected_seconds` matched it to within seconds
+for two clients, one connected for more than 8 days and one for about a day and a half.
 
 ### Step 17: Sessions alongside the web UI and the app
 
@@ -469,6 +586,8 @@ router shows a captcha or a lockout.
 were used from another address; or `hardware-contradicted` with which direction failed. Do not repeat the polling for
 long: a lockout needs the router's own wait.
 
+**Result (2026-12-04):** not run.
+
 ### Step 18: WAN state on a healthy connection
 
 **Verifies:** AR-009 (the up values), AR-017 (the up values).
@@ -491,6 +610,14 @@ the web UI's connection type, `wan_unit` is the unit in use, and `uptime_seconds
 `none`, or `no_physical_link` `true`, while the web UI shows connected.
 
 **Record:** AR-009 and AR-017, with step 19. On its own, this step records nothing.
+
+**Result (2026-12-04):** confirmed. The WAN page showed automatic IP with no dual WAN, and the internet status was
+connected; the payload had `link_up` and `internet_up` true, `connection_type` `dhcp`, `wan_unit` 0, and
+`uptime_seconds` equal to the router's uptime. AR-009 waits on step 19.
+
+**Reading (2026-12-22):** through the deployed server, after the WAN unit fields were added: `link_up` and `internet_up`
+`true`, `state` `connected`, `stop_reason` `none`, and `no_physical_link` `false`. This is the server's own answer: the
+web UI was not read and the raw values were not captured. AR-017 waits on this step and step 19.
 
 ### Step 19: WAN down, and failover when dual WAN is set up
 
@@ -526,6 +653,8 @@ whether a connecting state was seen, which raw values were seen, and whether dua
 `hardware-contradicted` with the values seen. AR-017 stays `simulator-only` for the values that were never seen (only
 the ones recorded are confirmed): say so in its note.
 
+**Result (2026-12-04):** not run. The network was in use.
+
 ### Step 20: Firmware versions per node
 
 **Verifies:** AR-007 (the online node case).
@@ -546,6 +675,11 @@ that differs from the web UI.
 
 **Record:** AR-007: with step 23 (the offline node, empty `newfwver` as unknown). It stays `simulator-only` until both
 have results, or either contradicts.
+
+**Result (2026-12-04):** confirmed for the online-node case, without the restart: more than an hour had passed since the
+last call, so the answer was a fresh read. Both `current` versions were the strings the Firmware Upgrade page shows, the
+page offered no update for either, and the payload had `update_available: false` and `latest: null` for both with
+`last_check_state` `no_update`. Neither Check button was pressed. AR-007 waits on step 23.
 
 ### Step 21: A firmware update on offer
 
@@ -570,6 +704,8 @@ that none of the four states describes.
 **Record:** AR-010: `hardware-verified` or `hardware-contradicted`, saying which states were seen and which were not.
 A state that was not seen leaves the claim `simulator-only`.
 
+**Result (2026-12-04):** not run. Deferred: no update was on offer, and the optional manual check was skipped.
+
 ### Step 22: Re-pin after a firmware update
 
 **Verifies:** AR-006.
@@ -590,6 +726,8 @@ stayed the same across.
 
 **Record:** AR-006: `hardware-verified` or `hardware-contradicted` with the firmware versions before and after in the
 `note` (no fingerprints). If contradicted, the README's re-pin section changes too.
+
+**Result (2026-12-04):** not run. Deferred: no firmware update was installed. The baseline was taken in step 1.
 
 ### Step 23: A stale node, the next time it happens
 
@@ -612,3 +750,5 @@ reported `offline`, or a stale node reported as up to date.
 
 **Record:** AR-002: `hardware-verified` or `hardware-contradicted` with what the evidence was and what fixed it. AR-007:
 this is its offline-node half, recorded with step 20.
+
+**Result (2026-12-04):** not run. Deferred: no node was stuck.

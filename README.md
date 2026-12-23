@@ -13,10 +13,11 @@ It never writes. Version 1 has no code path that changes the router: no write me
 and a test that fails if the source names a write endpoint. See [What it will never do](#what-it-will-never-do) and
 [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md).
 
-Status: version 0.1.0, not yet released. Everything it knows about the router comes from one read-only capture of one
-pair of devices, replayed through a simulator. Every router behaviour it relies on is still
-[unconfirmed on hardware](#what-is-not-yet-confirmed); a [hardware checklist](HARDWARE_VALIDATION.md) walks each one, and the first
-real run decides what stays.
+Status: version 0.1.0, not yet released. What it knows about the router comes from one read-only capture of one pair
+of devices, replayed through a simulator, and from a first hardware pass on that same pair (2026-12-04), which
+confirmed five of the sixteen router behaviours it relies on. The other eleven are still
+[unconfirmed on hardware](#what-is-not-yet-confirmed); the [hardware checklist](HARDWARE_VALIDATION.md) has a step for each
+and records what each run saw.
 
 ## Contents
 
@@ -55,10 +56,12 @@ real run decides what stays.
 | Router | ZenWiFi BT8 | 3.0.0.6.102.58601 | WAN (DHCP) |
 | AiMesh node | ZenWiFi BD5 | 3.0.0.6.102_58395 | Ethernet backhaul |
 
-"Tested" is generous: this is the pair the read-only capture was taken from, and the two sanitised fixture sets
-(`healthy`, and `stale_node` with the node stuck) are made from it. The server itself has not yet run against live
-hardware. Other models, wireless backhaul, daisy-chained nodes, and a router with no nodes are untried, and the
-[table of unconfirmed behaviour](#what-is-not-yet-confirmed) says what rests on that one pair.
+This is the pair the read-only capture was taken from, and the two sanitised fixture sets (`healthy`, and
+`stale_node` with the node stuck) are made from it. The server has run against this pair once, read-only, in the
+hardware pass of 2026-12-04, which compared the six tools with the router's web UI
+([what it saw](HARDWARE_VALIDATION.md#results)). Other models, wireless backhaul, daisy-chained nodes, and a router with no
+nodes are untried, and the [table of unconfirmed behaviour](#what-is-not-yet-confirmed) says what still rests on the
+capture alone.
 
 ## Install
 
@@ -842,8 +845,9 @@ the field is `null` or `unknown`.
   and `internet_up` follow the library's reading of the values ([AR-009](#what-is-not-yet-confirmed)), and so do the
   names of `state` and `stop_reason`: only state 2, stop reason 0, and auxiliary state 0 were ever seen
   ([AR-017](#what-is-not-yet-confirmed)).
-- **Client link rates have no unit.** `rx_rate` and `tx_rate` pass the router's `curRx` and `curTx` through; their unit and
-  whose direction they are is not known ([AR-012](#what-is-not-yet-confirmed)).
+- **Client link rates are the node's, in megabits per second, and the payload does not say so.** `rx_rate` and `tx_rate`
+  pass the router's `curRx` and `curTx` through: `tx_rate` is the node's transmit rate to the client and `rx_rate`
+  its receive rate from the client, as seen on hardware for one client ([AR-012](#what-is-not-yet-confirmed)).
 - **Firmware availability for a node comes from its own record.** The router's update check speaks only for the router
   ([AR-007](#what-is-not-yet-confirmed), [AR-010](#what-is-not-yet-confirmed)). An offline node's is `null`.
 - **Client counts differ between tools.** `asusrouter_get_status` leaves AiMesh nodes out of the counts and counts a
@@ -851,7 +855,10 @@ the field is `null` or `unknown`.
   router lists under each node, which includes the node itself where the router sees it on a wired port (on the
   `healthy` profile the router's 17 wired entries include the node). `asusrouter_list_clients` also includes online
   wired clients that the router lists under no node, credited to the router ([AR-011](#what-is-not-yet-confirmed)):
-  on the `healthy` profile the status says 46 clients are online (15 wired) and the list has 55 (23 wired).
+  on the `healthy` profile the status says 46 clients are online (15 wired) and the list has 55 (23 wired). On
+  hardware the list is the one that matched the web UI's Network Map client list, apart from two extra rows (the
+  AiMesh node itself, and one MAC the router has no record for); the status count matched the AiMesh page's total
+  and was 6 or 7 wired clients short of Network Map. Making the three agree is planned work.
 - **Answers can be up to an hour old** (firmware), and are marked `stale` when they are older than the cache allows
   because the router could not be read.
 - **One router system per instance.** For a second router, run a second instance with its own label.
@@ -860,33 +867,42 @@ the field is `null` or `unknown`.
 
 ## What is not yet confirmed
 
-Every router behaviour the server relies on and has not seen confirmed is in a registry (`src/asusrouter_mcp/assumptions.py`),
-cited in the code where it is relied on, and checked by a test that fails if the registry and the code drift apart. All
-of them are `simulator-only`: the one capture they came from is one observation of one pair of devices, and nothing is
-marked verified until the hardware pass records a result. Confidence is about the claim, not the code.
+Every router behaviour the server relies on that it could not take from documentation is in a registry
+(`src/asusrouter_mcp/assumptions.py`), cited in the code where it is relied on, and checked by a test that fails if the
+registry and the code drift apart. Each starts as `simulator-only`: the one capture they came from is one observation
+of one pair of devices. A hardware pass turns one into `hardware-verified` or `hardware-contradicted`, and nothing is
+marked verified that a run did not see. Confidence is about the claim as it stood before any pass, not the code.
 
-| Id | What the server assumes | Confidence |
-|---|---|---|
-| AR-001 | `re_path` 16 with no wireless parent fields means ethernet backhaul. | medium |
-| AR-002 | A node reported offline with a port link up, or clients attached under it, is alive with its management services down (stale), not powered off. | medium |
-| AR-003 | `wl{n}_nband` gives a radio's true band: 2 is 2.4 GHz, 1 is 5 GHz, 4 is 6 GHz. | medium |
-| AR-004 | `isGN` identifies guest clients; the connection-key suffix does not. | medium |
-| AR-005 | An API session coexists with web UI and ASUS app sessions, in both directions. | medium |
-| AR-006 | The router regenerates its HTTPS certificate on a firmware update, so the pin needs refreshing. | low |
-| AR-007 | A node's `newfwver` and `detect_firmware.asp` agree on whether an update is available. | low |
-| AR-008 | The AiMesh node list puts the router first (used only when no MAC names the router). | low |
-| AR-009 | `link_wan` 1 is the WAN port link up, `link_internet` 2 is the internet reachable, and `get_wan_unit` names the unit in use. | medium |
-| AR-010 | In `detect_firmware.asp`, `webs_state_flag` 0 means no update and non-zero means one is on offer. | low |
-| AR-011 | How a client's node and wired or wireless attachment is resolved, including wired clients behind a switch being the router's. | low |
-| AR-012 | `curRx` and `curTx` are the wireless link's current rates, unit and direction unknown. | low |
-| AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium |
-| AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low |
-| AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low |
-| AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low |
+The first pass (2026-12-04, a ZenWiFi BT8 router and one ZenWiFi BD5 node on a cable) verified five. Of
+the other nine registered at the time, five were seen in part (AR-007, AR-008, AR-009, AR-011, and AR-014) and stay
+`simulator-only` until the rest is checked, and four need something that has not happened yet: a second device to log in from (AR-005), a firmware
+update (AR-006 and AR-010), or a stuck node (AR-002). Nothing was contradicted. One thing the pass found that is not
+an assumption: the three tools count online clients differently (see [Known limits](#known-limits)).
+AR-015 and AR-017 were added after that pass. The server's own answers for a cabled node and a connected WAN looked right
+on 2026-12-22, but nobody compared them with the web UI, so both stay `simulator-only`.
+
+| Id | What the server assumes | Confidence | Status |
+|---|---|---|---|
+| AR-001 | `re_path` 16 with no wireless parent fields means ethernet backhaul. | medium | `hardware-verified` |
+| AR-002 | A node reported offline with a port link up, or clients attached under it, is alive with its management services down (stale), not powered off. | medium | `simulator-only` |
+| AR-003 | `wl{n}_nband` gives a radio's true band: 2 is 2.4 GHz, 1 is 5 GHz, 4 is 6 GHz. | medium | `hardware-verified` |
+| AR-004 | `isGN` identifies guest clients; the connection-key suffix does not. | medium | `hardware-verified` |
+| AR-005 | An API session coexists with web UI and ASUS app sessions, in both directions. | medium | `simulator-only` |
+| AR-006 | The router regenerates its HTTPS certificate on a firmware update, so the pin needs refreshing. | low | `simulator-only` |
+| AR-007 | A node's `newfwver` and `detect_firmware.asp` agree on whether an update is available. | low | `simulator-only` |
+| AR-008 | The AiMesh node list puts the router first (used only when no MAC names the router). | low | `simulator-only` |
+| AR-009 | `link_wan` 1 is the WAN port link up, `link_internet` 2 is the internet reachable, and `get_wan_unit` names the unit in use. | medium | `simulator-only` |
+| AR-010 | In `detect_firmware.asp`, `webs_state_flag` 0 means no update and non-zero means one is on offer. | low | `simulator-only` |
+| AR-011 | How a client's node and wired or wireless attachment is resolved, including wired clients behind a switch being the router's. | low | `simulator-only` |
+| AR-012 | `curRx` and `curTx` are the wireless link's current rates in megabits per second, seen from the node (`curTx` is node to client). | low | `hardware-verified` |
+| AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium | `hardware-verified` |
+| AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low | `simulator-only` |
+| AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low | `simulator-only` |
+| AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web
-UI and what confirms or contradicts it. If you run any of it against your own router, a report is the most useful
-contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
+UI and what confirms or contradicts it, and under each step what the pass saw. If you run any of it against your own
+router, a report is the most useful contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## What it will never do
 
