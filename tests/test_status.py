@@ -101,12 +101,11 @@ async def test_status_healthy_facts(healthy):
 
 async def test_status_healthy_client_counts(healthy):
     clients = (await build_status(healthy, CFG))["clients"]
-    # 47 distinct MACs under the router and its node, minus the node itself; the client the router lists as
-    # wired and also wireless on the node counts once, as wireless (15 wired + 31 wireless).
-    assert clients["online"] == 46
-    assert clients["wired"] == 15
-    assert clients["wireless"] == {"2.4GHz": 24, "5GHz": 6, "6GHz": 1}
-    assert clients["online"] == clients["wired"] + sum(clients["wireless"].values())
+    # The clients whose own record says online, minus the node: 21 wired (7 of them in no node's list), 30 wireless
+    # with a band, and one wireless client in no node's list, whose band the router does not report.
+    assert clients["online"] == 52
+    assert clients["wired"] == 21
+    assert clients["wireless"] == {"2.4GHz": 24, "5GHz": 5, "6GHz": 1}
 
 
 async def test_status_no_node_warning_on_healthy(healthy):

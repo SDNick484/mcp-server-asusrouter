@@ -58,15 +58,15 @@ async def test_client_on_unknown_node_has_null_label(sim_router):
     lines = read_fixture("healthy", "onboarding.txt").split("\n")
     at = next(i for i, line in enumerate(lines) if line.startswith("get_allclientlist = "))
     attached = json.loads(lines[at].split(" = ", 1)[1].removesuffix(";").removesuffix("[0]"))[0]
-    moved = next(iter(attached[ROUTER]["5G_1"]))
-    attached[NEW_NODE] = {"5G_1": {moved: attached[ROUTER]["5G_1"].pop(moved)}}
+    moved = next(iter(attached[ROUTER]["6G_1"]))
+    attached[NEW_NODE] = {"6G_1": {moved: attached[ROUTER]["6G_1"].pop(moved)}}
     lines[at] = "get_allclientlist = " + json.dumps([attached]) + "[0];"
     sim = await sim_router("healthy", sources={"onboarding": "\n".join(lines)})
 
     found = {r["mac"]: r for r in rows(await build_clients(sim.data, CFG))}
     row = found[moved]
     assert row["node_mac"] == NEW_NODE and row["node_label"] is None
-    assert row["band"] == "5GHz" and row["connection"] == "wireless"
+    assert row["band"] == "6GHz" and row["connection"] == "wireless"
     assert rows(await build_clients(sim.data, CFG, node=NEW_NODE)) == [row]  # still reachable by MAC
 
 
@@ -153,8 +153,9 @@ async def test_online_filter(healthy):
     offline = rows(await build_clients(healthy, CFG, online=False))
     both = rows(await build_clients(healthy, CFG, online=None))
     assert online == rows(await build_clients(healthy, CFG, online=True))
-    assert offline and all(not r["online"] for r in offline)
-    assert len(both) == len(online) + len(offline)
+    unknown = [r for r in both if r["online"] is None]
+    assert offline and all(r["online"] is False for r in offline)
+    assert len(both) == len(online) + len(offline) + len(unknown)
     # An offline client has no node and no band: the router attaches only connected clients (plan Task 6).
     assert all(r["node_mac"] is None and r["node_label"] is None and r["band"] is None for r in offline)
     assert all(r["rssi"] is None and r["connected_seconds"] is None for r in offline)
@@ -193,11 +194,24 @@ async def test_a_client_seen_on_two_nodes_goes_to_the_node_its_record_names(heal
     assert len({r["mac"] for r in found.values()}) == len(found)  # each client once
 
 
-async def test_attached_client_missing_from_the_client_list_is_still_a_row(healthy):
-    """Two MACs are attached to a node but have no record in update_clients: online, named by MAC, guest unknown."""
-    row = next(r for r in rows(await build_clients(healthy, CFG)) if r["mac"] == "AA:BB:CC:00:00:2F")
-    assert row["online"] and row["node_mac"] and row["name"] == row["mac"] and row["name_source"] == "mac"
-    assert row["guest"] is None and row["ip"] is None and row["vendor"] is None
+async def test_attached_mac_missing_from_the_client_list_is_a_row_only_when_all_are_asked_for(healthy):
+    """Two MACs are attached to a node but have no record in update_clients: the router does not say whether they are
+    online, and Network Map does not show them (HARDWARE_VALIDATION.md step 9). Named by MAC, guest unknown."""
+    macs = {"AA:BB:CC:00:00:03", "AA:BB:CC:00:00:2F"}
+    found = {r["mac"]: r for r in rows(await build_clients(healthy, CFG, online=None)) if r["mac"] in macs}
+    assert set(found) == macs
+    for row in found.values():
+        assert row["online"] is None and row["node_mac"] == ROUTER
+        assert row["name"] == row["mac"] and row["name_source"] == "mac"
+        assert row["guest"] is None and row["ip"] is None and row["vendor"] is None
+    assert found["AA:BB:CC:00:00:2F"]["band"] == "5GHz"
+    for online in (True, False):
+        assert not macs & {r["mac"] for r in rows(await build_clients(healthy, CFG, online=online))}
+
+
+async def test_the_aimesh_node_is_never_a_row(healthy, stale):
+    for data in (healthy, stale):
+        assert not {ROUTER, NODE} & {r["mac"] for r in rows(await build_clients(data, CFG, online=None))}
 
 
 async def test_online_wired_client_the_router_does_not_attach_is_credited_to_the_router(healthy):

@@ -128,7 +128,14 @@
           ]
         },
         "online": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "rssi": {
           "anyOf": [

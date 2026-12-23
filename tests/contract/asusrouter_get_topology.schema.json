@@ -1,7 +1,7 @@
 {
   "$defs": {
     "ClientCounts": {
-      "description": "Clients attached under the node, from ``get_allclientlist``: ``wired``, ``wireless`` by band, and the\n``total`` (each client counted once).",
+      "description": "Online clients on the node, as ``asusrouter_list_clients`` places them: ``wired``, ``wireless`` by band, and the\n``total``, which also has any client whose band the router does not report.",
       "properties": {
         "total": {
           "type": "integer"
@@ -81,7 +81,14 @@
           ]
         },
         "client_counts": {
-          "$ref": "#/$defs/ClientCounts"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "firmware": {
           "anyOf": [
@@ -218,6 +225,16 @@
     "age_seconds": {
       "type": "number"
     },
+    "clients_on_no_listed_node": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "generated_at": {
       "type": "string"
     },
@@ -241,7 +258,8 @@
     "system",
     "generated_at",
     "stale",
-    "nodes"
+    "nodes",
+    "clients_on_no_listed_node"
   ],
   "type": "object"
 }

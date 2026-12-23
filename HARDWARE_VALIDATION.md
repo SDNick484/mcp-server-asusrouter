@@ -129,7 +129,7 @@ the router's web UI, read in the owner's logged-in browser session. Nothing was 
 | AR-017 | 18, 19 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 18. Step 19 has not run. |
 
 Found outside the registry: the client counts of the three tools disagree with each other and, for two of them, with
-the web UI's Network Map (step 9). No step contradicted an assumption.
+the web UI's Network Map (step 9; fixed since by issue #36, and not read again on hardware). No step contradicted an assumption.
 
 ## Steps
 
@@ -369,7 +369,8 @@ against the UI, and `clients.wired`, the per-band counts, and `clients.online` i
 (clients behind an unmanaged switch are the router's). Use `node` to look at one node at a time.
 
 **Confirms:** Every client the web UI shows as connected appears with the same connection type, band, and node, and the
-status counts match the UI's counts (AiMesh nodes themselves are not counted as clients).
+status counts match the UI's counts (AiMesh nodes themselves are not counted as clients). The `client_counts` totals of
+`asusrouter_get_topology` add up to the same number.
 
 **Contradicts:** A client on the wrong node, a wired client listed as wireless or the reverse, a wired client behind a
 switch credited to a node, a client counted twice in the status counts, or counts that differ from the UI by more than a
@@ -393,6 +394,11 @@ including the 6 on the node, which matched the AiMesh page's list for it. The co
 
 No client was on the wrong node or of the wrong type, so this does not contradict AR-011, which waits on steps 10 to 12.
 The counts are issue #36 (one definition of an online client across the three tools).
+
+**Since then:** the three tools share one rule, taken from this result: a client is online when its own record says so,
+AiMesh nodes are not clients, and a MAC with no record is not counted. The counts need reading again against Network Map.
+Look also for a MAC with no record that is listed under a radio (`online: null` with a `band`): the one seen in this
+pass was wired, so whether Network Map leaves out a wireless one too is not known.
 
 ### Step 10: A wired client behind a switch, and one on a node's port
 
