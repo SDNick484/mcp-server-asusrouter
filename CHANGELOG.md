@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### Added
 
 - `asusrouter_get_wan` names the WAN unit's own `state`, `stop_reason` (the router's reason it is not connected), and `no_physical_link`, and `internet_up` (and the status tool's `wan_up`, through one shared rule) is `false` when the unit says it is down even if `link_internet` still says 2; registry entry AR-017, checked by hardware steps 18 and 19.
