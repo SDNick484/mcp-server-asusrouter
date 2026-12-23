@@ -70,7 +70,8 @@ one a tunnel that routes only the MCP path still reaches) answer before the Acce
 add ``commit`` (the SHA of the code installed) and ``repo`` (``owner/name``) from a COMMIT file,
 line 1 and 2, that install.sh writes beside the venv (``$PREFIX/COMMIT``, or MCP_COMMIT_FILE).
 It is read on every request; a field that is missing or doesn't check out is left out, and never
-changes the status.
+changes the status. ``health_check`` is not run on every request: these routes are open to anyone, so
+requests share one run of it, and its answer stands for ``HEALTH_CHECK_INTERVAL`` seconds.
 
 Stopping: OpenRC's supervise-daemon (every sibling's init script) stops a
 service with SIGTERM and SIGKILLs it 5 seconds later by default
@@ -122,8 +123,42 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 log = logging.getLogger(__name__)
 
+# Most of a client-controlled value (request path, JWT error text) a denial log line may carry.
+LOG_VALUE_LIMIT = 256
+# Characters _clip shows as escapes: C0 controls and DEL, C1 controls, and the Unicode line and
+# paragraph separators. Any of them could start a new line in a log, or move a terminal's cursor.
+_CONTROL_CHARS = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_SHORT_ESCAPES = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+
+
+def _escape_control(match: re.Match[str]) -> str:
+    char = match.group()
+    return _SHORT_ESCAPES.get(char) or (f"\\x{ord(char):02x}" if ord(char) < 0x100 else f"\\u{ord(char):04x}")
+
+
+def _clip(value: object, limit: int = LOG_VALUE_LIMIT) -> str:
+    """``value`` as text, control characters escaped, cut to ``limit`` characters with a marker
+    saying how much went.
+
+    For anything a client chose that goes into a log line. Escaped (``\\n``, ``\\r``, ``\\x1b``) so
+    the value can't start a line of its own and pass for one the server wrote; escaped before the
+    cut, so the cut keeps ``limit`` characters of what is logged and the count is of those too.
+    Only client values: the formatter leaves the rest of a line alone, tracebacks included.
+    Cut here, before the logging formatter redacts the line, so no redaction rule ever sees more
+    than ``limit`` characters of it. (logsafe.py has its own cap for whole lines and recognises
+    this marker, so it can redact a secret the cut left unfinished; the modules can't import
+    each other.)
+    """
+    text = _CONTROL_CHARS.sub(_escape_control, str(value))
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}...[truncated {len(text) - limit} chars]"
+
+
 ACCESS_HEADER = "cf-access-jwt-assertion"
 HEALTH_PATH = "/healthz"
+# Seconds a health_check's answer stands. /healthz is answered before auth, and a check may ask a device.
+HEALTH_CHECK_INTERVAL = 5.0
 # The commit the installed code comes from, for the health body. install.sh writes $PREFIX/COMMIT
 # (line 1 the SHA, line 2 optionally owner/repo) beside $PREFIX/venv; this overrides where it is.
 COMMIT_FILE_ENV = "MCP_COMMIT_FILE"
@@ -557,7 +592,8 @@ def _caller_in(request: Any) -> Caller:
 
 def _log_outcome(caller: Caller | None, tool: str, level: str, outcome: str) -> None:
     kind, shown = (caller.kind, caller.shown) if caller is not None else ("unknown", "unknown")
-    log.info("Authorization: %s caller %s, tool %s, tier %s: %s", kind, shown, tool, level, outcome)
+    # The outcome can quote a tier function's error, which can quote the call's arguments.
+    log.info("Authorization: %s caller %s, tool %s, tier %s: %s", kind, _clip(shown), tool, level, _clip(outcome))
 
 
 async def _authorize(spec: TierSpec, tool: str, ctx: Context[Any, Any], args: Mapping[str, Any]) -> Any:
@@ -916,6 +952,9 @@ class AccessMiddleware:
         self.verifier = verifier
         self.local_only = local_only
         self.health_check = health_check
+        self._health_lock = anyio.Lock()  # one health_check at a time
+        self._health_answer: tuple[int, dict[str, Any]] | None = None
+        self._health_until = 0.0  # time.monotonic() until which _health_answer stands
         self.health_paths = health_paths(mcp_path)
         self.automation_tiers = automation_tiers
 
@@ -931,8 +970,8 @@ class AccessMiddleware:
                 log.warning(
                     "Denied %s %s from %s: forwarded by a proxy (%s), and without Cloudflare Access this server only "
                     "serves requests from this machine. Set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD.",
-                    scope.get("method"),
-                    scope["path"],
+                    _clip(scope.get("method")),
+                    _clip(scope["path"]),
                     client[0],
                     ", ".join(forwarded),
                 )
@@ -971,18 +1010,32 @@ class AccessMiddleware:
                 caller = self.verifier.caller(claims, self.automation_tiers)
             except AccessDenied as exc:
                 client = scope.get("client") or ("?", 0)
-                log.warning("Denied %s %s from %s: %s", scope.get("method"), scope["path"], client[0], exc)
+                log.warning(
+                    "Denied %s %s from %s: %s", _clip(scope.get("method")), _clip(scope["path"]), client[0], _clip(exc)
+                )
                 await _plain(send, 403, {"error": "forbidden"})
                 return
-            log.debug("Access OK for %s caller %s", caller.kind, caller.shown)
+            log.debug("Access OK for %s caller %s", caller.kind, _clip(caller.shown))
         scope.setdefault("state", {})[CALLER_STATE_KEY] = caller
         await self.app(scope, receive, send)
 
     async def _health(self) -> tuple[int, dict[str, Any]]:
         if self.health_check is None:
             return 200, {"status": "ok"}
+        async with self._health_lock:  # a request that arrives during a check waits here for its answer
+            if self._health_answer is None or time.monotonic() >= self._health_until:
+                # Stands if the check is cancelled (its caller went away), so that can't restart it at will.
+                self._health_answer = 503, {"status": "degraded", "error": "health check failed"}
+                try:
+                    self._health_answer = await self._checked(self.health_check)
+                finally:
+                    self._health_until = time.monotonic() + HEALTH_CHECK_INTERVAL
+            return self._health_answer
+
+    @staticmethod
+    async def _checked(health_check: HealthChecker) -> tuple[int, dict[str, Any]]:
         try:
-            res = await self.health_check()
+            res = await health_check()
         except Exception as exc:
             log.warning("Health check failed: %s", exc)
             return 503, {"status": "degraded", "error": "health check failed"}

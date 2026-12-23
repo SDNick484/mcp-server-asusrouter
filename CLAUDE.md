@@ -25,7 +25,7 @@ Run it from the repo root, in the project's virtualenv, before every commit and 
 ```
 
 That is `ruff check`, `ruff format --check`, `mypy src` (strict), `pytest`, and `sync_shared.py --check`. CI runs the
-same through its `test` and `shared-drift` jobs, plus a wheel smoke test (Linux, macOS, Windows) and an Alpine one.
+same through its `test` and `shared-drift` jobs, plus a wheel smoke test (Linux, Windows) and an Alpine one.
 A test skipped because a tool is missing is not a pass. Never skip or loosen a test to get green.
 
 ## Layout

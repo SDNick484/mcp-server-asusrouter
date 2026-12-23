@@ -27,6 +27,9 @@ ALWAYS = ENVELOPE | {
     "wan_unit",
     "uptime_seconds",
     "address_present",
+    "state",
+    "stop_reason",
+    "no_physical_link",
 }
 ADDRESSES = {"ip", "gateway", "dns"}
 
@@ -62,6 +65,9 @@ async def test_wan_up_on_both_fixtures(sim_router, profile):
     assert payload["connection_type"] == "dhcp"
     assert payload["wan_unit"] == 0
     assert payload["address_present"] is True
+    assert payload["state"] == "connected"
+    assert payload["stop_reason"] == "none"
+    assert payload["no_physical_link"] is False
 
 
 @pytest.mark.anyio
@@ -219,6 +225,133 @@ async def test_wan_ignores_secret_shaped_keys_in_the_answer(sim_router):
     sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan0_pppoe_passwd="hunter2", wan0_psk="hunter3")})
     text = json.dumps(await build_wan(sim.data, CFG_SHOW))
     assert "hunter" not in text
+
+
+# --- the unit's own state, stop reason, and physical link (ASSUMPTION AR-017) ----------------------------
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0", "initializing"),
+        ("1", "connecting"),
+        ("2", "connected"),
+        ("3", "disconnected"),
+        ("4", "stopped"),
+        ("5", "disabled"),
+        ("6", "stopping"),
+        ("7", "unknown"),  # outside the table: unknown, never a guess
+        ("-1", "unknown"),
+        ("x", "unknown"),
+    ],
+)
+async def test_wan_state_names(sim_router, raw, expected):
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan0_state_t=raw)})
+    assert (await build_wan(sim.data, CFG))["state"] == expected
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0", "none"),
+        ("1", "ppp_no_response"),
+        ("2", "ppp_authentication_failed"),
+        ("3", "dhcp_deconfigured"),
+        ("4", "invalid_ip_address"),
+        ("5", "manual"),
+        ("6", "system_error"),
+        ("7", "ip_and_gateway_conflict"),
+        ("8", "meter_limit"),
+        ("9", "pin_code_error"),
+        ("10", "ppp_lack_of_activity"),
+        ("11", "data_limit"),
+        ("12", "usb_scan"),
+        ("13", "unknown"),
+        ("x", "unknown"),
+    ],
+)
+async def test_wan_stop_reason_names(sim_router, raw, expected):
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan0_sbstate_t=raw)})
+    assert (await build_wan(sim.data, CFG))["stop_reason"] == expected
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("raw", "expected"), [("0", False), ("1", True), ("2", False), ("3", None), ("x", None)])
+async def test_wan_no_physical_link(sim_router, raw, expected):
+    # 1 is "no physical link"; 2 (no internet activity) has a link; a number outside the table is not guessed.
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan0_auxstate_t=raw)})
+    assert (await build_wan(sim.data, CFG))["no_physical_link"] is expected
+
+
+@pytest.mark.anyio
+async def test_wan_unit_fields_read_the_unit_in_use(sim_router):
+    unit1 = hook_wan(get_wan_unit=1, wan1_state_t="3", wan1_sbstate_t="2", wan1_auxstate_t="1")
+    payload = await build_wan((await sim_router("healthy", sources={"hook_wan": unit1})).data, CFG)
+    assert (payload["state"], payload["stop_reason"], payload["no_physical_link"]) == (
+        "disconnected",
+        "ppp_authentication_failed",
+        True,
+    )
+
+
+@pytest.mark.anyio
+async def test_wan_unit_fields_are_null_when_the_keys_are_absent(sim_router):
+    sources = {"hook_wan": hook_wan(wan0_state_t=None, wan0_sbstate_t=None, wan0_auxstate_t=None)}
+    payload = await build_wan((await sim_router("healthy", sources=sources)).data, CFG)
+    assert payload["state"] is None and payload["stop_reason"] is None and payload["no_physical_link"] is None
+    assert payload["internet_up"] is True  # no unit state reported: the old answer stands
+
+
+@pytest.mark.anyio
+async def test_wan_unit_fields_are_null_when_the_unit_is_not_known(sim_router):
+    sources = {"hook_wan": hook_wan(get_wan_unit=None), "devicemap": devicemap_without("active_wan_unit")}
+    payload = await build_wan((await sim_router("healthy", sources=sources)).data, CFG)
+    assert payload["wan_unit"] is None
+    assert payload["state"] is None and payload["stop_reason"] is None and payload["no_physical_link"] is None
+
+
+# (changes to the hook answer, expected internet_up): link_internet 2 unless the case says otherwise
+INTERNET_CASES = [
+    ({}, True),
+    ({"wan0_state_t": "3"}, False),  # the stale flag: link_internet 2 while the unit is disconnected
+    ({"wan0_state_t": "1"}, False),
+    ({"wan0_state_t": "4"}, False),
+    ({"wan0_sbstate_t": "2"}, False),  # connected state but a stop reason is set
+    ({"wan0_auxstate_t": "1"}, False),  # connected state but no physical link
+    ({"wan0_auxstate_t": "2"}, True),  # no internet activity is not "no physical link"
+    ({"wan0_state_t": "99"}, True),  # a state outside the table says nothing: the old answer stands
+    ({"wan0_sbstate_t": "99"}, True),
+    ({"wan0_auxstate_t": "99"}, True),
+    ({"wan0_state_t": None}, True),  # no unit state reported: the old answer stands
+    ({"wan0_state_t": None, "wan0_sbstate_t": "2"}, True),
+    ({"link_internet": "1"}, False),
+    ({"link_internet": "1", "wan0_state_t": None}, False),
+    ({"link_internet": None}, None),
+    ({"link_internet": None, "wan0_state_t": "3"}, False),  # the unit is down whatever the flag says
+]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("changes", "expected"), INTERNET_CASES)
+async def test_wan_internet_up_does_not_trust_link_internet_alone(sim_router, changes, expected):
+    sources = {"hook_wan": hook_wan(**changes), "devicemap": devicemap_without("link_internet")}
+    payload = await build_wan((await sim_router("healthy", sources=sources)).data, CFG)
+    assert payload["internet_up"] is expected
+
+
+@pytest.mark.anyio
+async def test_wan_internet_up_reads_the_unit_in_use_not_the_other_one(sim_router):
+    # unit 1 is stopped in the fixtures and not in use: it must not pull unit 0's answer down
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan1_state_t="3")})
+    assert (await build_wan(sim.data, CFG))["internet_up"] is True
+
+
+@pytest.mark.anyio
+async def test_wan_new_fields_carry_no_address(sim_router):
+    sim = await sim_router("healthy", sources={"hook_wan": hook_wan(wan0_state_t="3")})
+    assert "203.0.113." not in json.dumps(await build_wan(sim.data, CFG))
 
 
 # --- staleness ------------------------------------------------------------------------------------------------

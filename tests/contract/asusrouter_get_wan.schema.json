@@ -8,11 +8,9 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Address Present"
+      ]
     },
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "connection_type": {
@@ -30,22 +28,18 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Connection Type"
+      ]
     },
     "dns": {
       "items": {
         "type": "string"
       },
-      "title": "Dns",
       "type": "array"
     },
     "gateway": {
-      "title": "Gateway",
       "type": "string"
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "internet_up": {
@@ -56,11 +50,9 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Internet Up"
+      ]
     },
     "ip": {
-      "title": "Ip",
       "type": "string"
     },
     "link_up": {
@@ -71,19 +63,71 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Link Up"
+      ]
+    },
+    "no_physical_link": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
+    "state": {
+      "anyOf": [
+        {
+          "enum": [
+            "initializing",
+            "connecting",
+            "connected",
+            "disconnected",
+            "stopped",
+            "disabled",
+            "stopping",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stop_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "none",
+            "ppp_no_response",
+            "ppp_authentication_failed",
+            "dhcp_deconfigured",
+            "invalid_ip_address",
+            "manual",
+            "system_error",
+            "ip_and_gateway_conflict",
+            "meter_limit",
+            "pin_code_error",
+            "ppp_lack_of_activity",
+            "data_limit",
+            "usb_scan",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "system": {
-      "title": "System",
       "type": "string"
     },
     "uptime_seconds": {
@@ -94,8 +138,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Uptime Seconds"
+      ]
     },
     "wan_unit": {
       "anyOf": [
@@ -105,8 +148,7 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Wan Unit"
+      ]
     }
   },
   "required": [
@@ -117,9 +159,11 @@
     "internet_up",
     "connection_type",
     "wan_unit",
+    "state",
+    "stop_reason",
+    "no_physical_link",
     "uptime_seconds",
     "address_present"
   ],
-  "title": "WanPayload",
   "type": "object"
 }

@@ -15,7 +15,7 @@ and a test that fails if the source names a write endpoint. See [What it will ne
 
 Status: version 0.1.0, not yet released. What it knows about the router comes from one read-only capture of one pair
 of devices, replayed through a simulator, and from a first hardware pass on that same pair (2026-12-04), which
-confirmed five of the fourteen router behaviours it relies on. The other nine are still
+confirmed five of the sixteen router behaviours it relies on. The other eleven are still
 [unconfirmed on hardware](#what-is-not-yet-confirmed); the [hardware checklist](HARDWARE_VALIDATION.md) has a step for each
 and records what each run saw.
 
@@ -516,6 +516,9 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
       "state_evidence": [],
       "backhaul": null,
       "re_path": "0",
+      "backhaul_rssi_dbm": null,
+      "backhaul_link_rate_mbps": null,
+      "backhaul_parent": null,
       "ports": [
         {
           "port": "W0",
@@ -555,6 +558,9 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
       ],
       "backhaul": "unknown",
       "re_path": "0",
+      "backhaul_rssi_dbm": null,
+      "backhaul_link_rate_mbps": null,
+      "backhaul_parent": null,
       "ports": [
         {
           "port": "W0",
@@ -583,14 +589,40 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
 }
 ```
 
-`backhaul` is `ethernet` for a healthy wired node, a band when the router names a parent on one, and `unknown`
-otherwise. `re_path` is the raw value it was read from. For the stuck node above it is `unknown`: when the router
-stops reporting, so does the server.
+`backhaul` is read from the router's `re_path`: `ethernet` (1, 16, 32, or 64), `2.4GHz` (2), `5GHz` (4, 6, 8, or 10),
+`6GHz` (128), or `mlo` (512). Any other value is `unknown`, and so is a node whose parent fields contradict its
+`re_path` ([AR-015](#what-is-not-yet-confirmed)). `re_path` is the raw value it was read from. For a wireless
+backhaul `backhaul_rssi_dbm` is the node's uplink signal; for an ethernet one `backhaul_link_rate_mbps` is the cable's
+rate; `backhaul_parent` is the MAC of the node it connects to. Each is `null` for the router, for the other kind of
+backhaul, and whenever the router does not say. For the stuck node above everything is `unknown` or `null`: when the
+router stops reporting, so does the server. A healthy wired node reads like this (the router's row is unchanged):
+
+```json
+{
+  "mac": "AA:BB:CC:00:00:02",
+  "label": "node-1",
+  "role": "node",
+  "state": "online",
+  "backhaul": "ethernet",
+  "re_path": "16",
+  "backhaul_rssi_dbm": null,
+  "backhaul_link_rate_mbps": 1000,
+  "backhaul_parent": "AA:BB:CC:00:00:01"
+}
+```
 
 ### asusrouter_get_wan
 
-Link and internet state, connection type (`dhcp`, `static`, `pppoe`, `pptp`, or `unknown`), the WAN unit in use, the
-router's uptime, and whether an address is held. `ip`, `gateway`, and `dns` appear only with
+Link and internet state, why the WAN is down, connection type (`dhcp`, `static`, `pppoe`, `pptp`, or `unknown`), the
+WAN unit in use, the router's uptime, and whether an address is held. `state` is the unit's own state
+(`initializing`, `connecting`, `connected`, `disconnected`, `stopped`, `disabled`, `stopping`, or `unknown`),
+`stop_reason` is the router's reason it is not connected (`none`, `ppp_no_response`, `ppp_authentication_failed`,
+`dhcp_deconfigured`, `invalid_ip_address`, `manual`, `system_error`, `ip_and_gateway_conflict`, `meter_limit`,
+`pin_code_error`, `ppp_lack_of_activity`, `data_limit`, `usb_scan`, or `unknown`), and `no_physical_link` is `true`
+when the unit reports no cable link. A number the server has no name for is `unknown`, and a value the router does not
+report is `null`. `internet_up` is the router's internet check, and it is `false` when the unit in use says it is down
+even if that check still says up, because the check can be stale; the status tool's `wan_up` follows the same rule
+([AR-017](#what-is-not-yet-confirmed)). `ip`, `gateway`, and `dns` appear only with
 `ASUSROUTER_SHOW_WAN_ADDRESSES=true`.
 
 ```json
@@ -602,6 +634,9 @@ router's uptime, and whether an address is held. `ip`, `gateway`, and `dns` appe
   "internet_up": true,
   "connection_type": "dhcp",
   "wan_unit": 0,
+  "state": "connected",
+  "stop_reason": "none",
+  "no_physical_link": false,
   "uptime_seconds": 2898477,
   "address_present": true
 }
@@ -789,8 +824,10 @@ shows the exchange (initialize, list the tools, call one) in standard-library Py
 What the server cannot tell you, or tells you with a caveat. Nothing here is guessed: where the router does not say,
 the field is `null` or `unknown`.
 
-- **Backhaul is known only for ethernet.** A node with `re_path` 16 and no wireless parent is reported `ethernet`. Any
-  other value is `unknown` with the raw `re_path`, because no other value has been seen ([AR-001](#what-is-not-yet-confirmed)).
+- **Backhaul comes from `re_path`, and only 16 has been seen.** A node with `re_path` 16 and no wireless parent is
+  reported `ethernet` ([AR-001](#what-is-not-yet-confirmed)). The other values, the backhaul signal, the cable's link
+  rate, and the parent come from the upstream library's source, not from a router ([AR-015](#what-is-not-yet-confirmed)).
+  Any value not in that table is `unknown` with the raw `re_path`, and so is one the node's parent fields contradict.
 - **Wired clients behind an unmanaged switch are credited to the router.** The router sees them on its own segment,
   which is the truth at layer 2, but it is not the room they are in. Where a client is attached is worked out from the
   router's lists and the client's own record, and where those disagree the record wins ([AR-011](#what-is-not-yet-confirmed)).
@@ -805,7 +842,9 @@ the field is `null` or `unknown`.
   cannot give a rate. `ram_percent` is current.
 - **WAN uptime is not reported.** `uptime_seconds` in `asusrouter_get_wan` is the router's time since boot, not how long
   the WAN has been connected. What a down, connecting, or failed-over WAN looks like was never captured, so `link_up`
-  and `internet_up` follow the library's reading of the values ([AR-009](#what-is-not-yet-confirmed)).
+  and `internet_up` follow the library's reading of the values ([AR-009](#what-is-not-yet-confirmed)), and so do the
+  names of `state` and `stop_reason`: only state 2, stop reason 0, and auxiliary state 0 were ever seen
+  ([AR-017](#what-is-not-yet-confirmed)).
 - **Client link rates are the node's, in megabits per second, and the payload does not say so.** `rx_rate` and `tx_rate`
   pass the router's `curRx` and `curTx` through: `tx_rate` is the node's transmit rate to the client and `rx_rate`
   its receive rate from the client, as seen on hardware for one client ([AR-012](#what-is-not-yet-confirmed)).
@@ -834,11 +873,13 @@ registry and the code drift apart. Each starts as `simulator-only`: the one capt
 of one pair of devices. A hardware pass turns one into `hardware-verified` or `hardware-contradicted`, and nothing is
 marked verified that a run did not see. Confidence is about the claim as it stood before any pass, not the code.
 
-The first pass (2026-12-04, a ZenWiFi BT8 router and one ZenWiFi BD5 node on a cable) verified five. Of the other nine,
-five were seen in part (AR-007, AR-008, AR-009, AR-011, and AR-014) and stay `simulator-only` until the rest is
-checked, and four need something that has not happened yet: a second device to log in from (AR-005), a firmware
+The first pass (2026-12-04, a ZenWiFi BT8 router and one ZenWiFi BD5 node on a cable) verified five. Of
+the other nine registered at the time, five were seen in part (AR-007, AR-008, AR-009, AR-011, and AR-014) and stay
+`simulator-only` until the rest is checked, and four need something that has not happened yet: a second device to log in from (AR-005), a firmware
 update (AR-006 and AR-010), or a stuck node (AR-002). Nothing was contradicted. One thing the pass found that is not
 an assumption: the three tools count online clients differently (see [Known limits](#known-limits)).
+AR-015 and AR-017 were added after that pass. The server's own answers for a cabled node and a connected WAN looked right
+on 2026-12-22, but nobody compared them with the web UI, so both stay `simulator-only`.
 
 | Id | What the server assumes | Confidence | Status |
 |---|---|---|---|
@@ -856,10 +897,12 @@ an assumption: the three tools count online clients differently (see [Known limi
 | AR-012 | `curRx` and `curTx` are the wireless link's current rates in megabits per second, seen from the node (`curTx` is node to client). | low | `hardware-verified` |
 | AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium | `hardware-verified` |
 | AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low | `simulator-only` |
+| AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low | `simulator-only` |
+| AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web
-UI and what confirms or contradicts it, and under each step what the pass saw. If you run any of it against your own router, a report is the most useful
-contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
+UI and what confirms or contradicts it, and under each step what the pass saw. If you run any of it against your own
+router, a report is the most useful contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## What it will never do
 

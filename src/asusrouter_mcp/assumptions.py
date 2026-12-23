@@ -34,7 +34,7 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "re_path=16 with empty wireless parent fields (pap2g, pap5g, pap6g, papmlo) means the node uses ethernet "
         "backhaul.",
         "Phase 0 spike: the one BD5 node, wired to the router, showed re_path=16 and no parent fields while healthy. "
-        "The library does not decode re_path. Other re_path values have not been seen.",
+        "Other re_path values have not been seen on hardware (see AR-015 for the ones the library decodes).",
         "medium",
         status="hardware-verified",
         note=(
@@ -218,6 +218,37 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "matched the router node's (20, 5, and 1). No guest network had a time limit or LAN access, so expire "
             "and lanaccess are unchecked."
         ),
+    ),
+    Assumption(
+        "AR-015",
+        "Beyond re_path 16: re_path 1, 32, and 64 are ethernet, 2 is 2.4 GHz, 4, 6, 8, and 10 are 5 GHz, 128 is "
+        "6 GHz, and 512 is an MLO backhaul; rssi2g, rssi5g, and rssi6g are the node's uplink signal in dBm on the "
+        "band its backhaul uses; a node's wired_port.wan_port.*.link_rate letter is its cable uplink rate (t 10, M "
+        "100, G 1000, Q 2500, F 5000, T 10000 Mbps, X down); and the parent is the node whose ap{band} equals this "
+        "node's pap{band}, or whose wired_mac lists this node.",
+        "The asusrouter library's source: 1.21.4, asusrouter.modules.endpoint.onboarding lines 38 to 49 (re_path "
+        "tables), and 2.0.2, asusrouter.modules.aimesh.topology lines 358 to 498 (the same tables plus 512, rssi, "
+        "and parent matching) and asusrouter.modules.ports.legacy lines 33 to 41 (the letter codes). Phase 0 saw "
+        "only re_path 16 and 0, an empty rssi on every node, and link_rate G on the wired node, whose parent is "
+        "the router, whose wired_mac lists it. The library's rule that re_path 8 is the second 5 GHz radio on a "
+        "tri-band router is not applied.",
+        "low",
+    ),
+    Assumption(
+        "AR-017",
+        "The unit in use's own state tells why the WAN is down, as the asusrouter library reads it: wan{n}_state_t "
+        "0 initializing, 1 connecting, 2 connected, 3 disconnected, 4 stopped, 5 disabled, 6 stopping; "
+        "wan{n}_sbstate_t (the stop reason) 0 none, 1 PPP no response, 2 PPP authentication failed, 3 DHCP "
+        "deconfigured, 4 invalid IP address, 5 manual, 6 system error, 7 IP and gateway conflict, 8 meter limit, 9 "
+        "PIN code error, 10 PPP lack of activity, 11 data limit, 12 USB scan; wan{n}_auxstate_t 0 none, 1 no "
+        "physical link, 2 no internet activity. A unit is connected when its state is connected, its stop reason "
+        "is none, and its auxiliary state is not no physical link, and link_internet 2 alone does not make the "
+        "internet up because it can be stale.",
+        "The library's tables and rule (asusrouter 2.0.2, modules.common.wan and modules.wan.source, which cites "
+        "the firmware web UI's own rule). Phase 0 captures: unit 0 in use and up showed state 2, stop reason 0, and "
+        "auxiliary state 0 (unit 1 was not in use and showed state 4). No other value, and no down, connecting, or "
+        "failed-over WAN, was captured.",
+        "low",
     ),
 )
 

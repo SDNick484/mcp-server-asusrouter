@@ -1,7 +1,7 @@
 # Hardware validation checklist
 
 Every router behaviour this server relies on that it could not take from documentation is in the registry
-(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-014`). Each starts as `simulator-only`: it came from one
+(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-017`). Each starts as `simulator-only`: it came from one
 read-only capture of one ZenWiFi BT8 router with one ZenWiFi BD5 node, replayed through a simulator. This checklist is
 how each one is confirmed or overturned against a real router.
 
@@ -97,8 +97,10 @@ report, and if it contradicts what the code does, file an issue; if code depends
 | AR-012 | 15 |
 | AR-013 | 7 |
 | AR-014 | 8 |
+| AR-015 | 3, 5 |
+| AR-017 | 18, 19 |
 
-Not tied to an AR id: steps 1, 2, 5, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
+Not tied to an AR id: steps 1, 2, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
 node). Needing a physical action: 10, 11, 12, and 19 (19 is a service interruption).
 
 ## Results
@@ -123,6 +125,8 @@ the router's web UI, read in the owner's logged-in browser session. Nothing was 
 | AR-012 | 15 | `hardware-verified` | The rates are megabits per second, seen from the node. The claim was corrected to say so. |
 | AR-013 | 7 | `hardware-verified` | The hidden and visible networks matched. Interface names were not checked. |
 | AR-014 | 8 | `simulator-only` | Channel, width, and clients per band matched. Guest expiry and LAN access could not be checked. |
+| AR-015 | 3, 5 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 3. Step 5 needs a wireless backhaul. |
+| AR-017 | 18, 19 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 18. Step 19 has not run. |
 
 Found outside the registry: the client counts of the three tools disagree with each other and, for two of them, with
 the web UI's Network Map (step 9). No step contradicted an assumption.
@@ -183,26 +187,36 @@ the share since boot. `clients.online` did not match Network Map: see step 9.
 
 ### Step 3: Topology on a healthy mesh, ethernet backhaul
 
-**Verifies:** AR-001.
+**Verifies:** AR-001, and the wired link rate half of AR-015.
 
 **Kind:** run now
 
 **Do:** With every node healthy and connected to the router by ethernet cable, call `asusrouter_get_topology`. On the
 AiMesh page of the web UI, read each node's backhaul (a node on a cable shows an ethernet connection; a wireless one
-shows a band). Look at the node's own `backhaul` and `re_path` in the payload.
+shows a band), and the link speed the web UI shows for that cable, wherever it shows one.
+Look at the node's own `backhaul`, `re_path`, `backhaul_link_rate_mbps`, and `backhaul_parent` in the payload.
 
 **Confirms:** For each node the AiMesh page shows as wired, the payload has `backhaul: "ethernet"` with `re_path` `16`
-and `state: "online"` with empty `state_evidence`.
+and `state: "online"` with empty `state_evidence`, and `backhaul_link_rate_mbps` equals the web UI's link speed (for
+example 1000 for a gigabit link). `backhaul_parent` is the MAC of the router, or of the node the cable runs to.
 
 **Contradicts:** A wired node whose `re_path` is not 16 (the payload shows the raw value, so write it down), or a node
-the AiMesh page shows on a wireless backhaul that the payload calls `ethernet`.
+the AiMesh page shows on a wireless backhaul that the payload calls `ethernet`. Or a `backhaul_link_rate_mbps` that
+differs from the web UI's link speed, or null where the web UI shows one.
 
 **Record:** AR-001: `hardware-verified` with a note such as "BT8 router, BD5 node on cable, firmware X, date: re_path 16
 and ethernet matched the AiMesh page". If contradicted, set `hardware-contradicted` and write the `re_path` seen and the
-actual backhaul.
+actual backhaul. AR-015: write the link rate result in the pass report; the id changes only when step 5 has its result
+too (see the rules above), or if this half is contradicted, in which case set `hardware-contradicted` and write the
+letter code the router sent (the payload shows only the Mbps) and the speed the web UI showed.
 
 **Result (2026-12-04):** confirmed. The AiMesh page showed the node's uplink as ethernet at 1 Gbps, and the payload had
 `backhaul: "ethernet"`, `re_path` 16, `state: "online"`, and empty `state_evidence`. AR-001 is `hardware-verified`.
+
+**Reading (2026-12-22):** the same pair on the same firmware, through the deployed server, after the backhaul fields were
+added. The node had `backhaul: "ethernet"`, `re_path` 16, `backhaul_link_rate_mbps` 1000, a null `backhaul_rssi_dbm`,
+and the router's MAC as `backhaul_parent`. This is the server's own answer: the web UI was not read that day. The rate
+is the 1 Gbps the AiMesh page showed on 2026-12-04. AR-015 stays `simulator-only`.
 
 ### Step 4: The router's own row and the node order
 
@@ -230,21 +244,30 @@ so the raw order cannot be seen from the payload. Confirming AR-008 needs the ra
 
 ### Step 5: Other `re_path` values and a wireless backhaul node
 
-**Verifies:** none (not tied to an AR id). Extends step 3.
+**Verifies:** AR-015 (the `re_path` values, the backhaul signal, and the parent). Extends step 3, which checks the
+wired link rate half.
 
 **Kind:** deferred. Only possible when a node is on a wireless backhaul, or a different model is added. Skip it when
 every node is wired, and say so.
 
-**Do:** Call `asusrouter_get_topology` with a node on wireless backhaul. Read the AiMesh page for that node's parent and
-the band it uses.
+**Do:** Call `asusrouter_get_topology` with a node on wireless backhaul. Read the AiMesh page for that node's parent,
+the band it uses, and the signal it shows for the link. Compare them with the node's `backhaul`, `re_path`,
+`backhaul_rssi_dbm`, and `backhaul_parent`. If another node is wired behind a node (not the router), or a node uses a
+different `re_path` than before, repeat for it and write the raw `re_path` down each time.
 
-**Confirms:** `backhaul` is the band the AiMesh page shows, and `re_path` is a value other than 16 that you write down.
+**Confirms:** `backhaul` is the band the AiMesh page shows, and `re_path` is a value other than 16 that you write down
+and that matches the table in AR-015 (2 for 2.4 GHz, 4, 6, 8, or 10 for 5 GHz, 128 for 6 GHz, 512 for an MLO backhaul).
+`backhaul_rssi_dbm` is the signal the AiMesh page shows, in dBm, within a few dB (the page may round or round
+differently), and `backhaul_parent` is the MAC of the node the AiMesh page names as the parent.
 
 **Contradicts:** `backhaul` is `unknown` or `ethernet`, or names the wrong band, for a node whose parent the AiMesh page
-shows.
+shows. Or the signal is null, or is another band's, or is not dBm (a percentage, a bar count); or the parent is null or
+names the wrong node. Or a `re_path` that the table says is one backhaul while the AiMesh page shows another.
 
-**Record:** Nothing in the registry. Note the `re_path` value for each backhaul in the pass report; if the server reads
-it wrongly, file an issue.
+**Record:** AR-015, with step 3: `hardware-verified` with the model, firmware, date, and each `re_path` seen with its
+band, once every part was checked. A `re_path` in the table that no node used was not checked: say so in the note, and
+narrow the claim in a follow-up before verifying it. If contradicted, set `hardware-contradicted` and write what the router sent (the raw `re_path`, which `rssi`
+field held the signal, and the unit) and the code stops relying on that part in a follow-up.
 
 **Result (2026-12-04):** not run. Deferred: the one node is on a cable.
 
@@ -567,30 +590,38 @@ long: a lockout needs the router's own wait.
 
 ### Step 18: WAN state on a healthy connection
 
-**Verifies:** AR-009 (the up values).
+**Verifies:** AR-009 (the up values), AR-017 (the up values).
 
 **Kind:** run now
 
 **Do:** With the WAN connected, call `asusrouter_get_wan`. In the web UI, read the WAN page (WAN, Internet Connection)
 and the Network Map's internet status: whether the WAN is connected, its connection type, and the uptime. Compare
 `link_up`, `internet_up`, `connection_type`, `wan_unit`, and `uptime_seconds`. If dual WAN is configured, note which
-unit the web UI shows as the one in use.
+unit the web UI shows as the one in use. Also write down `state`, `stop_reason`, and `no_physical_link`, and the three
+raw values behind them (`wan{n}_state_t`, `wan{n}_sbstate_t`, and `wan{n}_auxstate_t` for the unit in use, from a
+capture kept outside the repo).
 
 **Confirms:** `link_up` is `true` and `internet_up` is `true` as the web UI shows a connected WAN, `connection_type` is
-the web UI's connection type, `wan_unit` is the unit in use, and `uptime_seconds` matches the router's uptime.
+the web UI's connection type, `wan_unit` is the unit in use, and `uptime_seconds` matches the router's uptime. `state` is
+`connected`, `stop_reason` is `none`, and `no_physical_link` is `false`, from raw values 2, 0, and 0.
 
 **Contradicts:** `link_up` or `internet_up` is `false` while the web UI shows connected, `connection_type` is wrong, or
-`wan_unit` is not the unit the web UI shows in use.
+`wan_unit` is not the unit the web UI shows in use. Or `state` is anything but `connected`, `stop_reason` anything but
+`none`, or `no_physical_link` `true`, while the web UI shows connected.
 
-**Record:** AR-009, with step 19. On its own, this step records nothing.
+**Record:** AR-009 and AR-017, with step 19. On its own, this step records nothing.
 
 **Result (2026-12-04):** confirmed. The WAN page showed automatic IP with no dual WAN, and the internet status was
 connected; the payload had `link_up` and `internet_up` true, `connection_type` `dhcp`, `wan_unit` 0, and
 `uptime_seconds` equal to the router's uptime. AR-009 waits on step 19.
 
+**Reading (2026-12-22):** through the deployed server, after the WAN unit fields were added: `link_up` and `internet_up`
+`true`, `state` `connected`, `stop_reason` `none`, and `no_physical_link` `false`. This is the server's own answer: the
+web UI was not read and the raw values were not captured. AR-017 waits on this step and step 19.
+
 ### Step 19: WAN down, and failover when dual WAN is set up
 
-**Verifies:** AR-009 (the down values, and the connecting and failed-over values).
+**Verifies:** AR-009 (the down values, and the connecting and failed-over values), AR-017 (the down values).
 
 **Kind:** needs a physical action, service interruption. The internet is down while it runs, and the router briefly
 loses its WAN. The router and its LAN stay up, so the server can still read it.
@@ -599,18 +630,28 @@ loses its WAN. The router and its LAN stay up, so the server can still read it.
 then call `asusrouter_get_wan` and `asusrouter_get_status`, and check the web UI's Network Map (internet status). Call
 again every 30 seconds for a minute and a half, to catch a connecting state. Plug the cable back in, and call every 30
 seconds until the web UI shows it connected, noting what appears on the way. If dual WAN is configured, repeat with the
-second unit's cable (or take the primary down to see the failover) and read `wan_unit`.
+second unit's cable (or take the primary down to see the failover) and read `wan_unit`. On every call, also write down
+`state`, `stop_reason`, and `no_physical_link` with the raw `wan{n}_state_t`, `wan{n}_sbstate_t`, and
+`wan{n}_auxstate_t` behind them, and compare them with what the web UI's WAN page and Network Map say (the web UI's
+own wording for why it is disconnected, such as no cable, no response, or an authentication failure). This step does not change any
+setting, so only the faults that happen on their own (an unplugged cable, an upstream outage) can be compared.
 
 **Confirms:** With the cable out, `link_up` is `false` and `internet_up` is `false` (and `wan_down` shows in the status
 warnings) and the web UI shows disconnected. After it is plugged back in, both return to `true` once the web UI shows it
 connected, with `internet_up` possibly `false` for a short time while the router reconnects. With dual WAN, `wan_unit`
-names the unit the web UI shows as in use.
+names the unit the web UI shows as in use. With the cable out, `no_physical_link` is `true` and `state` is not
+`connected` (the raw values recorded), and `stop_reason` and `no_physical_link` agree with the web UI's reason. If
+`link_internet` still reads 2 at that moment, `internet_up` is `false` anyway.
 
 **Contradicts:** `link_up` or `internet_up` stays `true` with the cable out, `link_up` is `false` while the cable is in
-and the web UI shows connected, or `wan_unit` names the wrong unit.
+and the web UI shows connected, or `wan_unit` names the wrong unit. Or `state`, `stop_reason`, or `no_physical_link`
+disagrees with the web UI (for example `no_physical_link` `false` with the cable out, or a state named that the web UI
+does not show), or a raw value fell outside the tables and came out as `unknown`.
 
-**Record:** AR-009, with step 18: `hardware-verified` with the note saying what each state showed (including whether a
-connecting state was seen, and whether dual WAN was tried), or `hardware-contradicted` with the values seen.
+**Record:** AR-009 and AR-017, with step 18: `hardware-verified` with the note saying what each state showed (including
+whether a connecting state was seen, which raw values were seen, and whether dual WAN was tried), or
+`hardware-contradicted` with the values seen. AR-017 stays `simulator-only` for the values that were never seen (only
+the ones recorded are confirmed): say so in its note.
 
 **Result (2026-12-04):** not run. The network was in use.
 

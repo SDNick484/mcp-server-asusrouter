@@ -10,8 +10,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Current"
+          ]
         },
         "label": {
           "anyOf": [
@@ -21,8 +20,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Label"
+          ]
         },
         "latest": {
           "anyOf": [
@@ -32,11 +30,9 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Latest"
+          ]
         },
         "mac": {
-          "title": "Mac",
           "type": "string"
         },
         "model": {
@@ -47,8 +43,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Model"
+          ]
         },
         "update_available": {
           "anyOf": [
@@ -58,8 +53,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Update Available"
+          ]
         }
       },
       "required": [
@@ -70,17 +64,14 @@
         "update_available",
         "latest"
       ],
-      "title": "NodeFirmware",
       "type": "object"
     }
   },
   "properties": {
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "last_check_state": {
@@ -97,26 +88,21 @@
         {
           "type": "null"
         }
-      ],
-      "title": "Last Check State"
+      ]
     },
     "nodes": {
       "items": {
         "$ref": "#/$defs/NodeFirmware"
       },
-      "title": "Nodes",
       "type": "array"
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
     "system": {
-      "title": "System",
       "type": "string"
     }
   },
@@ -127,6 +113,5 @@
     "nodes",
     "last_check_state"
   ],
-  "title": "FirmwarePayload",
   "type": "object"
 }

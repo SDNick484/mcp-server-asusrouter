@@ -74,6 +74,11 @@ async def test_healthy_fixture_node_online_ethernet(healthy):
     assert node["router_reports_online"] is True
     assert node["backhaul"] == "ethernet"
     assert node["re_path"] == "16"
+    # ASSUMPTION AR-015: the wired link rate is the letter code in wired_port; the parent is the router, whose
+    # wired_mac lists this node.
+    assert node["backhaul_rssi_dbm"] is None
+    assert node["backhaul_link_rate_mbps"] == 1000
+    assert node["backhaul_parent"] == ROUTER
     assert node["role"] == "node"
     assert node["label"] == "node-1"
     assert node["model"] == "ZenWiFi BD5"
@@ -89,6 +94,9 @@ async def test_router_comes_first_and_is_the_router_on_both_fixtures(healthy, st
         assert router["model"] == "ZenWiFi BT8"
         assert router["state"] == "online"
         assert router["backhaul"] is None  # the router has no backhaul: nothing to report
+        assert router["backhaul_rssi_dbm"] is None
+        assert router["backhaul_link_rate_mbps"] is None
+        assert router["backhaul_parent"] is None
 
 
 async def test_stale_fixture_marks_node_stale_with_evidence(stale):
@@ -105,6 +113,9 @@ async def test_stale_node_backhaul_is_unknown_with_the_raw_re_path(stale):
     node = by_mac(await build_topology(stale, CFG))[NODE]
     assert node["backhaul"] == "unknown"
     assert node["re_path"] == "0"
+    assert node["backhaul_rssi_dbm"] is None
+    assert node["backhaul_link_rate_mbps"] is None
+    assert node["backhaul_parent"] is None
 
 
 async def test_ports_have_labels_on_healthy(healthy):
@@ -193,7 +204,11 @@ async def test_node_without_port_data_has_no_ports_and_can_still_be_stale_by_cli
         ({"re_path": "16"}, "ethernet"),
         ({"re_path": "3", "pap5g": "AA:BB:CC:00:00:01"}, "5GHz"),
         ({"re_path": "2", "pap2g": "AA:BB:CC:00:00:01"}, "2.4GHz"),
-        ({"re_path": "4", "pap6g": "AA:BB:CC:00:00:01"}, "6GHz"),
+        ({"re_path": "4"}, "5GHz"),
+        ({"re_path": "128", "pap6g": "AA:BB:CC:00:00:01"}, "6GHz"),
+        ({"re_path": "512"}, "mlo"),
+        ({"re_path": "32"}, "ethernet"),
+        ({"re_path": "4", "pap6g": "AA:BB:CC:00:00:01"}, "unknown"),
         ({"re_path": "5", "pap5g": "AA:BB:CC:00:00:01", "pap6g": "AA:BB:CC:00:00:01"}, "unknown"),
         ({"re_path": "7"}, "unknown"),
     ],
@@ -203,6 +218,67 @@ async def test_backhaul_is_decoded_by_derive_from_the_parent_fields(fields, expe
     node = by_mac(await build_topology(data, CFG))[NODE]  # type: ignore[arg-type]
     assert node["backhaul"] == expected
     assert node["re_path"] == fields["re_path"]
+
+
+async def test_wireless_backhaul_reports_the_signal_and_the_parent():
+    """A node on 5 GHz: the band from re_path, the signal from rssi5g, the parent from the router's own ap5g."""
+    # ASSUMPTION AR-015: rssi{band} is the uplink signal in dBm; pap{band} names the parent's ap{band}.
+    data = crafted(
+        nodes=[
+            record(ROUTER, ap2g=ROUTER, ap5g="AA:BB:CC:00:00:31"),
+            record(NODE, re_path="4", pap5g="AA:BB:CC:00:00:31", rssi5g="-57", rssi2g="-40"),
+        ]
+    )
+    node = by_mac(await build_topology(data, CFG))[NODE]  # type: ignore[arg-type]
+    assert node["backhaul"] == "5GHz"
+    assert node["backhaul_rssi_dbm"] == -57
+    assert node["backhaul_link_rate_mbps"] is None
+    assert node["backhaul_parent"] == ROUTER
+
+
+async def test_wireless_backhaul_with_no_signal_reported_has_a_null_signal():
+    data = crafted(
+        nodes=[record(ROUTER, ap6g="AA:BB:CC:00:00:32"), record(NODE, re_path="128", pap6g="AA:BB:CC:00:00:32")]
+    )
+    node = by_mac(await build_topology(data, CFG))[NODE]  # type: ignore[arg-type]
+    assert (node["backhaul"], node["backhaul_rssi_dbm"], node["backhaul_parent"]) == ("6GHz", None, ROUTER)
+
+
+async def test_contradictory_backhaul_reports_no_details():
+    """re_path says 5 GHz and the one parent field says 6 GHz: unknown, and no signal or parent is picked."""
+    data = crafted(
+        nodes=[
+            record(ROUTER, ap5g="AA:BB:CC:00:00:31", ap6g="AA:BB:CC:00:00:32"),
+            record(NODE, re_path="4", pap6g="AA:BB:CC:00:00:32", rssi5g="-50", rssi6g="-60"),
+        ]
+    )
+    node = by_mac(await build_topology(data, CFG))[NODE]  # type: ignore[arg-type]
+    assert node["backhaul"] == "unknown"
+    assert (node["backhaul_rssi_dbm"], node["backhaul_link_rate_mbps"], node["backhaul_parent"]) == (None, None, None)
+
+
+async def test_wired_node_behind_another_node_names_that_node_as_parent():
+    third = "AA:BB:CC:00:00:03"
+    data = crafted(
+        nodes=[
+            record(ROUTER, wired_mac=[NODE]),
+            record(NODE, re_path="32", wired_mac=[third], wired_port={"wan_port": {"WAN 0": {"link_rate": "Q"}}}),
+            record(third, re_path="64", wired_port={"wan_port": {"WAN 0": {"link_rate": "M"}}}),
+        ]
+    )
+    rows = by_mac(await build_topology(data, CFG))  # type: ignore[arg-type]
+    assert (rows[NODE]["backhaul_parent"], rows[NODE]["backhaul_link_rate_mbps"]) == (ROUTER, 2500)
+    assert (rows[third]["backhaul_parent"], rows[third]["backhaul_link_rate_mbps"]) == (NODE, 100)
+
+
+async def test_the_router_row_has_no_backhaul_details_even_if_its_record_has_them():
+    data = crafted(nodes=[record(ROUTER, re_path="16", rssi5g="-40"), record(NODE)])
+    router = by_mac(await build_topology(data, CFG))[ROUTER]  # type: ignore[arg-type]
+    assert (router["backhaul_rssi_dbm"], router["backhaul_link_rate_mbps"], router["backhaul_parent"]) == (
+        None,
+        None,
+        None,
+    )
 
 
 async def test_router_is_found_by_its_lan_mac_even_when_listed_second():

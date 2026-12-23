@@ -4,11 +4,9 @@
       "description": "Clients attached under the node, from ``get_allclientlist``: ``wired``, ``wireless`` by band, and the\n``total`` (each client counted once).",
       "properties": {
         "total": {
-          "title": "Total",
           "type": "integer"
         },
         "wired": {
-          "title": "Wired",
           "type": "integer"
         },
         "wireless": {
@@ -22,7 +20,6 @@
               "6GHz"
             ]
           },
-          "title": "Wireless",
           "type": "object"
         }
       },
@@ -31,7 +28,6 @@
         "wireless",
         "total"
       ],
-      "title": "ClientCounts",
       "type": "object"
     },
     "NodeRow": {
@@ -44,6 +40,7 @@
                 "2.4GHz",
                 "5GHz",
                 "6GHz",
+                "mlo",
                 "unknown"
               ],
               "type": "string"
@@ -51,8 +48,37 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Backhaul"
+          ]
+        },
+        "backhaul_link_rate_mbps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backhaul_parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backhaul_rssi_dbm": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "client_counts": {
           "$ref": "#/$defs/ClientCounts"
@@ -65,8 +91,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Firmware"
+          ]
         },
         "label": {
           "anyOf": [
@@ -76,11 +101,9 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Label"
+          ]
         },
         "mac": {
-          "title": "Mac",
           "type": "string"
         },
         "model": {
@@ -91,14 +114,12 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Model"
+          ]
         },
         "ports": {
           "items": {
             "$ref": "#/$defs/PortRow"
           },
-          "title": "Ports",
           "type": "array"
         },
         "re_path": {
@@ -109,19 +130,16 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Re Path"
+          ]
         },
         "role": {
           "enum": [
             "router",
             "node"
           ],
-          "title": "Role",
           "type": "string"
         },
         "router_reports_online": {
-          "title": "Router Reports Online",
           "type": "boolean"
         },
         "state": {
@@ -130,14 +148,12 @@
             "stale",
             "offline"
           ],
-          "title": "State",
           "type": "string"
         },
         "state_evidence": {
           "items": {
             "type": "string"
           },
-          "title": "State Evidence",
           "type": "array"
         }
       },
@@ -152,10 +168,12 @@
         "state_evidence",
         "backhaul",
         "re_path",
+        "backhaul_rssi_dbm",
+        "backhaul_link_rate_mbps",
+        "backhaul_parent",
         "ports",
         "client_counts"
       ],
-      "title": "NodeRow",
       "type": "object"
     },
     "PortRow": {
@@ -168,8 +186,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Label"
+          ]
         },
         "link_rate_mbps": {
           "anyOf": [
@@ -179,15 +196,12 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Link Rate Mbps"
+          ]
         },
         "port": {
-          "title": "Port",
           "type": "string"
         },
         "up": {
-          "title": "Up",
           "type": "boolean"
         }
       },
@@ -197,36 +211,29 @@
         "up",
         "link_rate_mbps"
       ],
-      "title": "PortRow",
       "type": "object"
     }
   },
   "properties": {
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "nodes": {
       "items": {
         "$ref": "#/$defs/NodeRow"
       },
-      "title": "Nodes",
       "type": "array"
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
     "system": {
-      "title": "System",
       "type": "string"
     }
   },
@@ -236,6 +243,5 @@
     "stale",
     "nodes"
   ],
-  "title": "TopologyPayload",
   "type": "object"
 }

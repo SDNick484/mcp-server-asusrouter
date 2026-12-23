@@ -16,8 +16,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Band"
+          ]
         },
         "connected_seconds": {
           "anyOf": [
@@ -27,8 +26,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Connected Seconds"
+          ]
         },
         "connection": {
           "anyOf": [
@@ -42,8 +40,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Connection"
+          ]
         },
         "device_type": {
           "anyOf": [
@@ -53,8 +50,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Device Type"
+          ]
         },
         "dhcp_name": {
           "anyOf": [
@@ -64,8 +60,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Dhcp Name"
+          ]
         },
         "guest": {
           "anyOf": [
@@ -75,8 +70,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Guest"
+          ]
         },
         "ip": {
           "anyOf": [
@@ -86,15 +80,12 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Ip"
+          ]
         },
         "mac": {
-          "title": "Mac",
           "type": "string"
         },
         "name": {
-          "title": "Name",
           "type": "string"
         },
         "name_source": {
@@ -104,7 +95,6 @@
             "vendor",
             "mac"
           ],
-          "title": "Name Source",
           "type": "string"
         },
         "nickname": {
@@ -115,8 +105,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Nickname"
+          ]
         },
         "node_label": {
           "anyOf": [
@@ -126,8 +115,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Node Label"
+          ]
         },
         "node_mac": {
           "anyOf": [
@@ -137,11 +125,9 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Node Mac"
+          ]
         },
         "online": {
-          "title": "Online",
           "type": "boolean"
         },
         "rssi": {
@@ -152,8 +138,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Rssi"
+          ]
         },
         "rx_rate": {
           "anyOf": [
@@ -163,8 +148,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Rx Rate"
+          ]
         },
         "tx_rate": {
           "anyOf": [
@@ -174,8 +158,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Tx Rate"
+          ]
         },
         "vendor": {
           "anyOf": [
@@ -185,8 +168,7 @@
             {
               "type": "null"
             }
-          ],
-          "title": "Vendor"
+          ]
         }
       },
       "required": [
@@ -209,40 +191,32 @@
         "tx_rate",
         "connected_seconds"
       ],
-      "title": "ClientRow",
       "type": "object"
     }
   },
   "properties": {
     "age_seconds": {
-      "title": "Age Seconds",
       "type": "number"
     },
     "clients": {
       "items": {
         "$ref": "#/$defs/ClientRow"
       },
-      "title": "Clients",
       "type": "array"
     },
     "count": {
-      "title": "Count",
       "type": "integer"
     },
     "generated_at": {
-      "title": "Generated At",
       "type": "string"
     },
     "stale": {
-      "title": "Stale",
       "type": "boolean"
     },
     "stale_reason": {
-      "title": "Stale Reason",
       "type": "string"
     },
     "system": {
-      "title": "System",
       "type": "string"
     }
   },
@@ -253,6 +227,5 @@
     "count",
     "clients"
   ],
-  "title": "ClientsPayload",
   "type": "object"
 }
