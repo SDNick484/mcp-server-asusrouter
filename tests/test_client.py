@@ -488,3 +488,16 @@ async def test_not_configured_sends_nothing_and_spends_no_login(fake, clock):
     finally:
         await c.close()
     assert fake.requests == []
+
+
+async def test_client_page_stub_is_not_mistaken_for_the_login_page(fake, client):
+    """Newer firmware may serve ``update_clients.asp`` with no data (issue #48). It must cost only that read: taken for
+    the login page, it would back off every other read too."""
+    stub = "<!DOCTYPE html><html><script>httpApi.hookGet('get_clientlist')</script></html>"
+    fake.responses["update_clients.asp"] = stub
+    assert await client.read("update_clients.asp") == stub
+    fake.responses["update_clients.asp"] = (
+        "<html><script>httpApi.hookGet(); top.location='/Main_Login.asp'</script></html>"
+    )
+    with pytest.raises(BackingOff):
+        await client.read("update_clients.asp")

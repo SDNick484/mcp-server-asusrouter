@@ -9,12 +9,13 @@ router behaviour cites its id in ``assumptions.py``.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, Literal, NamedTuple
 
 from typing_extensions import TypedDict
 
 Band = Literal["2.4GHz", "5GHz", "6GHz"]
+Connection = Literal["wired", "wireless"]
 NameSource = Literal["nickname", "dhcp", "vendor", "mac"]
 Backhaul = Literal["ethernet", "2.4GHz", "5GHz", "6GHz", "mlo", "unknown"]
 NodeState = Literal["online", "stale", "offline"]
@@ -40,6 +41,8 @@ _RE_PATH_MLO = 512
 # ASSUMPTION AR-015: the wired link rate is a letter code (asusrouter 2.0.2, ``asusrouter.modules.ports.legacy``
 # lines 33 to 41). ``X`` is link down, and any other code is not a rate.
 _LINK_RATE_MBPS: Mapping[str, int] = {"t": 10, "M": 100, "G": 1000, "Q": 2500, "F": 5000, "T": 10000}
+
+BANDS: tuple[Band, ...] = ("2.4GHz", "5GHz", "6GHz")
 
 _INTEGER = re.compile(r"-?\d+")
 
@@ -221,3 +224,126 @@ def node_state(
     if ports and all(not _text(port.get("ui_display")) for port in ports.values()):
         evidence.append("port_labels_blank")
     return ("stale" if alive else "offline"), evidence
+
+
+# --- clients: who is online, and where ------------------------------------------------------------------------------
+
+
+class PlacedClient(NamedTuple):
+    """One client: whether it is online, and, unless it is offline, where it is attached."""
+
+    mac: str
+    record: Mapping[str, Any] | None  # its ``update_clients`` record; None when the router has none
+    online: bool | None  # None: the router lists it under a node but has no record of it, so it does not say
+    connection: Connection | None
+    band: Band | None
+    node_mac: str | None
+
+
+class ClientTally(TypedDict):
+    online: int
+    wired: int
+    wireless: dict[Band, int]
+
+
+def attached_under(onboarding: Mapping[str, Any], mac: str) -> int:
+    """Distinct MACs the router lists under the node ``mac``, over any connection. A sign of life for the node
+    (``node_state``), not a count of online clients: that is ``count_clients``."""
+    under = onboarding.get("attached", {}).get(mac, {})
+    return len({m for macs in under.values() for m in macs if m != mac})
+
+
+def _connection_from_key(key: str) -> Connection:
+    return "wired" if key.startswith("wired") else "wireless"
+
+
+def _connection_from_record(record: Mapping[str, Any] | None) -> Connection | None:
+    """``isWL`` is 0 for a wired client and a radio number otherwise; empty or absent is unknown.
+
+    ASSUMPTION AR-011: isWL 0 means wired and any other value means wireless.
+    """
+    flag = _text(record.get("isWL")) if record else ""
+    if not flag:
+        return None
+    return "wired" if flag == "0" else "wireless"
+
+
+def _attachments(onboarding: Mapping[str, Any]) -> dict[str, list[tuple[str, str]]]:
+    """Client MAC -> every ``(node MAC, connection key)`` the router lists it under (nearly always one)."""
+    found: dict[str, list[tuple[str, str]]] = {}
+    for node_mac, connections in onboarding.get("attached", {}).items():
+        for key, macs in connections.items():
+            for mac in macs:
+                found.setdefault(mac, []).append((node_mac, key))
+    return found
+
+
+def _choose_attachment(candidates: list[tuple[str, str]], record: Mapping[str, Any] | None) -> tuple[str, str] | None:
+    """The attachment to believe. The router occasionally lists one client under a node's wireless connection and
+    under the router's ``wired_mac`` at once; the client's own record breaks the tie: the parent it names
+    (``amesh_papMac``), then wired or wireless as ``isWL`` says. Still tied: the first by node MAC, then key.
+
+    ASSUMPTION AR-011: a client listed under two nodes is where its own record puts it.
+    """
+    if not candidates:
+        return None
+    parent = _mac(record.get("amesh_papMac")) if record else ""
+    wanted = _connection_from_record(record)
+
+    def score(candidate: tuple[str, str]) -> int:
+        node_mac, key = candidate
+        return 2 * (bool(parent) and node_mac == parent) + (_connection_from_key(key) == wanted)
+
+    return min(sorted(candidates), key=lambda c: -score(c))
+
+
+def _place(
+    mac: str, record: Mapping[str, Any] | None, attachment: tuple[str, str] | None, router_mac: str | None
+) -> PlacedClient:
+    online = _text(record.get("isOnline")) == "1" if record else None
+    connection = _connection_from_record(record)
+    if online is False:
+        return PlacedClient(mac, record, online, connection, None, None)
+    if attachment:
+        node_mac, key = attachment
+        return PlacedClient(mac, record, online, _connection_from_key(key), band_from_connection_key(key), node_mac)
+    # Online but not in the router's per-node lists. Its record may name the parent node; a wired client with no
+    # parent is behind a plain switch on the router's segment, which the spec (section 4) credits to the router
+    # (ASSUMPTION AR-011). The band stays unknown: only a connection key names one.
+    parent = _mac(record.get("amesh_papMac")) if record else ""
+    return PlacedClient(
+        mac, record, online, connection, None, parent or (router_mac if connection == "wired" else None)
+    )
+
+
+def place_clients(onboarding: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]]) -> list[PlacedClient]:
+    """Every client the router knows, by MAC: the one place that says which are online and where they are.
+
+    ``onboarding`` gives the attachments and the AiMesh nodes, ``records`` is ``update_clients``. A client is online
+    when its own record says so (``isOnline`` 1), which is the list the web UI's Network Map shows
+    (HARDWARE_VALIDATION.md, step 9):
+
+    - An AiMesh node (or the router) is not a client, though the router lists a cabled node as one: it is left out.
+    - A record that says offline beats being listed under a node, and an online client that is in no node's list still
+      counts (ASSUMPTION AR-011).
+    - A MAC listed under a node with no record has ``online`` None: Network Map does not show it, and the router does
+      not say it is offline (ASSUMPTION AR-011).
+    """
+    nodes = [mac for node in onboarding.get("nodes", []) if (mac := _mac(node.get("mac")))]
+    router_mac = nodes[0] if nodes else None  # the AiMesh list names the router first
+    attachments = _attachments(onboarding)
+    return [
+        _place(mac, records.get(mac), _choose_attachment(attachments.get(mac, []), records.get(mac)), router_mac)
+        for mac in sorted((set(records) | set(attachments)) - set(nodes))
+    ]
+
+
+def count_clients(clients: Iterable[PlacedClient]) -> ClientTally:
+    """The online clients among ``clients``, each once. One whose band (or connection) the router does not report is
+    in ``online`` only, so ``wired`` and the bands can add up to less."""
+    found = [c for c in clients if c.online]
+    return {
+        "online": len(found),
+        "wired": sum(c.connection == "wired" for c in found),
+        "wireless": {band: sum(c.band == band for c in found) for band in BANDS},
+    }

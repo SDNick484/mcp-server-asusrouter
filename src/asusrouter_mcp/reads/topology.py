@@ -1,7 +1,7 @@
 """``asusrouter_get_topology``: per AiMesh node, its state (online, stale, offline) with the evidence,
 backhaul, ports, and client counts. Group ``topology``.
 
-Sources: ``onboarding`` (the node records and which clients are attached to which node), ``port_status`` (each
+Sources: the ``clients`` group (the client counts), ``onboarding`` (the node records), ``port_status`` (each
 node's ports), and ``hook_identity`` (the router's own LAN MAC). The last one is what tells the router from the
 nodes: in the stale capture the router and the node both report ``level`` 0 and ``re_path`` 0.
 
@@ -11,12 +11,13 @@ router leaves blank is ``None`` in the payload, never a guess.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, Literal
 
 from mcp.server import MCPServer
 from typing_extensions import TypedDict
 
+from ..cache import Freshness, combine
 from ..config import Config
 from ..context import AppContext
 from ..data import RouterData
@@ -24,16 +25,18 @@ from ..derive import (
     Backhaul,
     Band,
     NodeState,
+    PlacedClient,
+    attached_under,
     backhaul_details,
-    band_from_connection_key,
+    count_clients,
     decode_backhaul,
     node_state,
+    place_clients,
 )
+from ..errors import ParseFailed
 from ..remote import tier
 from ..tools import READ_ONLY
 from .common import Envelope, envelope, run_read
-
-_BANDS: tuple[Band, ...] = ("2.4GHz", "5GHz", "6GHz")
 
 
 class PortRow(TypedDict):
@@ -44,8 +47,8 @@ class PortRow(TypedDict):
 
 
 class ClientCounts(TypedDict):
-    """Clients attached under the node, from ``get_allclientlist``: ``wired``, ``wireless`` by band, and the
-    ``total`` (each client counted once)."""
+    """Online clients on the node, as ``asusrouter_list_clients`` places them: ``wired``, ``wireless`` by band, and the
+    ``total``, which also has any client whose band the router does not report."""
 
     wired: int
     wireless: dict[Band, int]
@@ -67,11 +70,14 @@ class NodeRow(TypedDict):
     backhaul_link_rate_mbps: int | None  # the uplink rate on an ethernet backhaul; None otherwise or when unreported
     backhaul_parent: str | None  # the MAC of the node the backhaul goes to; None when the router names no one
     ports: list[PortRow]
-    client_counts: ClientCounts
+    client_counts: ClientCounts | None  # None when the router's client list could not be parsed
 
 
 class TopologyPayload(Envelope):
     nodes: list[NodeRow]  # the router first, then the nodes in the router's order
+    # Online clients in no row's counts: on a node this list does not name, or with no node reported. With the rows'
+    # totals it adds up to ``clients.online`` in the status. None when the client list could not be parsed.
+    clients_on_no_listed_node: int | None
 
 
 def _text(value: Any) -> str:
@@ -88,23 +94,19 @@ def _port_row(port_id: str, fields: Mapping[str, Any]) -> PortRow:
     }
 
 
-def _client_counts(connections: Mapping[str, list[str]]) -> ClientCounts:
-    wired: set[str] = set()
-    per_band: dict[Band, set[str]] = {band: set() for band in _BANDS}
-    everyone: set[str] = set()
-    for key, macs in connections.items():
-        everyone.update(macs)
-        band = band_from_connection_key(key)
-        if band is not None:
-            per_band[band].update(macs)
-        elif key.startswith("wired"):
-            wired.update(macs)
-        # A key that is neither is counted in ``total`` only: its connection is not named, so it is not guessed.
-    return {
-        "wired": len(wired),
-        "wireless": {band: len(macs) for band, macs in per_band.items()},
-        "total": len(everyone),
-    }
+def _client_counts(clients: Iterable[PlacedClient]) -> ClientCounts:
+    tally = count_clients(clients)
+    return {"wired": tally["wired"], "wireless": tally["wireless"], "total": tally["online"]}
+
+
+async def _clients(data: RouterData) -> tuple[list[PlacedClient] | None, list[Freshness]]:
+    """Every client and where it is, or ``None`` when the router's client list cannot be parsed: the mesh's health does
+    not need it, and an unknown count is not 0. A router that cannot be read at all still raises."""
+    try:
+        clients, fresh = await data.fetch("clients")
+    except ParseFailed:
+        return None, []
+    return place_clients(clients["onboarding"], clients["update_clients"]), [fresh]
 
 
 def _router_mac(identity: Mapping[str, Any], macs: list[str]) -> str | None:
@@ -120,10 +122,10 @@ def _router_mac(identity: Mapping[str, Any], macs: list[str]) -> str | None:
 
 
 async def build_topology(data: RouterData, config: Config) -> TopologyPayload:
+    clients, fresh_clients = await _clients(data)  # first, so the node list below is no older than the counts
     groups, fresh = await data.fetch("topology")
     onboarding = groups["onboarding"]
     ports_by_node: Mapping[str, Mapping[str, Mapping[str, Any]]] = groups["port_status"]
-    attached: Mapping[str, Mapping[str, list[str]]] = onboarding["attached"]
     records = [r for r in onboarding["nodes"] if _text(r.get("mac"))]
     router = _router_mac(groups.get("hook_identity") or {}, [_text(r["mac"]).upper() for r in records])
 
@@ -131,9 +133,8 @@ async def build_topology(data: RouterData, config: Config) -> TopologyPayload:
     for record in records:
         mac = _text(record["mac"]).upper()
         is_router = mac == router
-        counts = _client_counts(attached.get(mac, {}))
         ports = ports_by_node.get(mac)
-        state, evidence = node_state(record, ports, counts["total"])
+        state, evidence = node_state(record, ports, attached_under(onboarding, mac))
         backhaul, re_path = decode_backhaul(record)
         details = backhaul_details(record, records, backhaul)
         rows.append(
@@ -152,11 +153,18 @@ async def build_topology(data: RouterData, config: Config) -> TopologyPayload:
                 "backhaul_link_rate_mbps": None if is_router else details["link_rate_mbps"],
                 "backhaul_parent": None if is_router else details["parent_mac"],
                 "ports": [_port_row(pid, fields) for pid, fields in (ports or {}).items()],
-                "client_counts": counts,
+                "client_counts": None if clients is None else _client_counts(c for c in clients if c.node_mac == mac),
             }
         )
     rows.sort(key=lambda row: row["role"] != "router")  # stable: the router first, the rest as listed
-    return {**envelope(config, fresh), "nodes": rows}
+    listed = {row["mac"] for row in rows}
+    return {
+        **envelope(config, combine([fresh, *fresh_clients])),
+        "nodes": rows,
+        "clients_on_no_listed_node": None
+        if clients is None
+        else count_clients(c for c in clients if c.node_mac not in listed)["online"],
+    }
 
 
 def register(mcp: MCPServer, ctx: AppContext) -> None:
@@ -182,6 +190,9 @@ def register(mcp: MCPServer, ctx: AppContext) -> None:
           uplink rate on an ethernet one, and `backhaul_parent` the MAC of the node it connects to. Each is null for
           the router, for the other kind of backhaul, and whenever the router does not report it. They follow the
           upstream library's reading and are not yet confirmed on a router (ASSUMPTION AR-015).
+        - `client_counts` are the online clients `asusrouter_list_clients` puts on the node. Their totals, plus
+          `clients_on_no_listed_node`, add up to `clients.online` in `asusrouter_get_status`. A client whose band
+          the router does not report is in `total` only. All are null when the client list cannot be read.
         - A blank value from the router is null here, never a guess.
         </important_notes>
         """

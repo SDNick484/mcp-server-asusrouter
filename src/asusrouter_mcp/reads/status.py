@@ -1,6 +1,6 @@
 """``asusrouter_get_status``: call first. Router model, firmware, uptime, CPU and RAM use, WAN up or down, how many
 AiMesh nodes are in each state, client counts, and warnings. Reads the groups ``status``, ``topology`` (node
-states), and ``firmware`` (update availability).
+states), ``firmware`` (update availability), and ``clients`` (the client counts).
 
 Where the router does not say, the answer is ``None`` (or the warning is left out): nothing here is guessed.
 
@@ -28,7 +28,8 @@ from ..cache import Freshness, combine
 from ..config import Config
 from ..context import AppContext, router_problems
 from ..data import RouterData
-from ..derive import Band, NodeState, band_from_connection_key, node_state
+from ..derive import ClientTally, NodeState, attached_under, count_clients, node_state, place_clients
+from ..errors import ParseFailed
 from ..remote import tier
 from ..tools import READ_ONLY
 from .common import Envelope, envelope, run_read
@@ -36,19 +37,12 @@ from .wan import internet_up
 
 WarningCode = Literal["stale_node", "node_offline", "firmware_update", "wan_down", "insecure_http", "data_stale"]
 
-_BANDS: tuple[Band, ...] = ("2.4GHz", "5GHz", "6GHz")
 _UPTIME = re.compile(r"\((\d+)\s+secs since boot\)")
 
 
 class StatusWarning(TypedDict):
     code: WarningCode
     message: str
-
-
-class ClientCounts(TypedDict):
-    online: int  # distinct clients attached anywhere (AiMesh nodes themselves are not clients)
-    wired: int
-    wireless: dict[Band, int]
 
 
 class StatusPayload(Envelope):
@@ -62,7 +56,7 @@ class StatusPayload(Envelope):
     ram_percent: NotRequired[float | None]
     wan_up: NotRequired[bool | None]
     nodes: NotRequired[dict[NodeState, int]]  # AiMesh nodes (not the router) by state
-    clients: NotRequired[ClientCounts]
+    clients: NotRequired[ClientTally | None]  # online clients; None when the client list could not be parsed
     warnings: NotRequired[list[StatusWarning]]
     capabilities: NotRequired[list[str]]
     limitations: NotRequired[list[str]]
@@ -169,43 +163,20 @@ def _split_router(
     return (nodes[0], nodes[1:]) if nodes else (None, [])
 
 
-def _attached(onboarding: Mapping[str, Any], mac: str) -> int:
-    """Distinct clients the router lists under the node ``mac``, over any connection."""
-    under = onboarding.get("attached", {}).get(mac, {})
-    return len({m for macs in under.values() for m in macs if m != mac})
-
-
 def _describe(node: Mapping[str, Any]) -> str:
     mac = _mac(node.get("mac"))
     alias = _text(node.get("alias"))
     return f"node {alias} ({mac})" if alias and alias.upper() != mac else f"node {mac}"
 
 
-def _client_counts(onboarding: Mapping[str, Any]) -> ClientCounts:
-    """Distinct clients by how they connect, from the router's per-node attachment lists.
-
-    The nodes themselves are listed there as wired clients of the router and are left out. A client listed both as
-    wired and over a radio counts once, as wireless (the router's wired lists are seen at its ports and can also hold
-    a client that is really behind a node). A connection key that is neither wired nor a known band is not counted.
-    """
-    node_macs = {_mac(node.get("mac")) for node in onboarding.get("nodes", [])}
-    wireless: dict[str, Band] = {}
-    wired: set[str] = set()
-    for connections in onboarding.get("attached", {}).values():
-        for key, macs in connections.items():
-            band = band_from_connection_key(key)
-            for mac in macs:
-                if mac in node_macs:
-                    continue
-                if band is not None:
-                    wireless.setdefault(mac, band)
-                elif key.startswith("wired"):
-                    wired.add(mac)
-    wired -= wireless.keys()
-    per_band: dict[Band, int] = dict.fromkeys(_BANDS, 0)
-    for band in wireless.values():
-        per_band[band] += 1
-    return {"online": len(wired) + len(wireless), "wired": len(wired), "wireless": per_band}
+async def _client_counts(data: RouterData) -> tuple[ClientTally | None, list[Freshness]]:
+    """The online clients, or ``None`` when the router's client list cannot be parsed: the rest of the status does not
+    need it, and an unknown count is not 0. A router that cannot be read at all still raises."""
+    try:
+        clients, fresh = await data.fetch("clients")
+    except ParseFailed:
+        return None, []
+    return count_clients(place_clients(clients["onboarding"], clients["update_clients"])), [fresh]
 
 
 # --- the payload ---------------------------------------------------------------------------------------------------
@@ -219,7 +190,7 @@ def _node_warnings(
     offline: list[StatusWarning] = []
     for node in nodes:
         mac = _mac(node.get("mac"))
-        state, evidence = node_state(node, ports.get(mac), _attached(topology["onboarding"], mac))
+        state, evidence = node_state(node, ports.get(mac), attached_under(topology["onboarding"], mac))
         counts[state] += 1
         if state == "stale":
             stale.append(
@@ -271,8 +242,8 @@ def _capabilities(config: Config) -> tuple[list[str], list[str]]:
         "cpu_percent is the share of CPU time used since the router booted (the router reports running totals), "
         "not the current load",
         "clients behind an unmanaged switch are credited to the router, which is where the router sees them",
-        "AiMesh nodes are not counted as clients, and a client the router lists as both wired and wireless is "
-        "counted once, as wireless",
+        "clients.online counts the clients whose own record says online; AiMesh nodes, and devices the router has no "
+        "record of, are not counted",
         "a node is stale when the router reports it offline yet it shows signs of life; whether that matches "
         "the real fault is not yet checked on hardware",
     ]
@@ -298,11 +269,13 @@ def not_configured(config: Config) -> StatusPayload:
 
 
 async def build_status(data: RouterData, config: Config) -> StatusPayload:
-    """The status answer for a configured server (reads the ``status``, ``topology``, and ``firmware`` groups)."""
+    """The status answer for a configured server (reads the ``status``, ``topology``, ``firmware``, and
+    ``clients`` groups)."""
     main, fresh_main = await data.fetch("status")
     topology, fresh_topology = await data.fetch("topology")
     firmware, fresh_firmware = await data.fetch("firmware")
-    fresh = combine([fresh_main, fresh_topology, fresh_firmware])
+    clients, fresh_clients = await _client_counts(data)
+    fresh = combine([fresh_main, fresh_topology, fresh_firmware, *fresh_clients])
 
     identity = main["hook_identity"]
     router, _ = _split_router(main["onboarding"]["nodes"], identity)
@@ -347,7 +320,7 @@ async def build_status(data: RouterData, config: Config) -> StatusPayload:
             "ram_percent": _ram_percent(main["hook_main"]),
             "wan_up": wan_up,
             "nodes": counts,
-            "clients": _client_counts(main["onboarding"]),
+            "clients": clients,
             "warnings": warnings,
             "capabilities": caps,
             "limitations": limits,
@@ -375,6 +348,8 @@ def register(mcp: MCPServer, ctx: AppContext) -> None:
         - When variables are missing, `status` is `not_configured`, `problems` names them, and nothing else is
           returned. Otherwise `status` is `ok`.
         - `stale` is true when the router could not be read and this is its last answer; `warnings` says so.
+        - `clients.online` is the number of clients `asusrouter_list_clients` lists by default. A client whose band
+          the router does not report is in `online` only. `clients` is null when the client list cannot be read.
         - `cpu_percent` is an average since boot, not the current load; `limitations` lists what else to keep in
           mind.
         </important_notes>

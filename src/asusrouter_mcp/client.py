@@ -161,6 +161,16 @@ def _looks_like_login_page(body: str) -> bool:
     return head.startswith(_HTML_STARTS) or (head.startswith("<") and "main_login.asp" in head)
 
 
+def _is_client_list_stub(endpoint: str, body: str) -> bool:
+    """The client page with no data in it, which the upstream library says newer firmware serves (it loads the list
+    through a hook; asusrouter 1.21.4, ``endpoint/update_clients.py``, ``HOOK_STUB``). Never seen on hardware.
+
+    It may be an HTML document, and must not pass for the login page: that would back off every read, not just this
+    one. It goes to the parser, which refuses it (``ParseFailed``). Reading the hook instead is issue #48.
+    """
+    return endpoint == "update_clients.asp" and "httpApi.hookGet" in body and "main_login.asp" not in body.lower()
+
+
 class RouterClient:
     """Reads from the router through the allowlist. No write method, by design (spec section 11 holds writes).
 
@@ -462,7 +472,7 @@ class RouterClient:
             raise ParseFailed(endpoint, message=f"The router redirected the read of {endpoint} (HTTP {answer.status}).")
         if answer.status != 200:
             raise ParseFailed(endpoint, message=f"The router answered {endpoint} with HTTP {answer.status}.")
-        if _looks_like_login_page(answer.body):
+        if _looks_like_login_page(answer.body) and not _is_client_list_stub(endpoint, answer.body):
             raise _Expired
         status = _error_status(answer.body)
         if status is not None:

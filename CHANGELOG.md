@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `asusrouter_get_status`, `asusrouter_get_topology`, and `asusrouter_list_clients` count online clients by one rule, the one the web UI's Network Map showed on hardware: the client's own record says online, and it is not an AiMesh node. `asusrouter_list_clients` no longer lists AiMesh nodes, and gives `online: null` (listed only when asked for all clients) to a device the router has no record of; topology gains `clients_on_no_listed_node`; status `clients` and topology `client_counts` are `null` when the client list cannot be parsed (#36).
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

@@ -191,13 +191,15 @@ When the router cannot be reached or the session is backing off, a tool returns 
 
 All read-only, `READ_ONLY` annotations, tier `read`, TypedDict output schemas. Every payload carries `system` (the label), `generated_at`, `stale`, and when stale `age_seconds` and `stale_reason`. MACs are uppercase colon form.
 
+**Online client.** One definition, used by the first three tools (`derive.place_clients`): a client is online when its own `update_clients` record says so (`isOnline` 1), and an AiMesh node is not a client. This is the list the web UI's Network Map showed in the 2026-12-04 hardware pass (`HARDWARE_VALIDATION.md`, step 9). A MAC listed under a node with no record has `online` null and is not counted. An online wired client in no node's list is on the router (section 4). `get_status` and `get_topology` read the `clients` group for their counts; if it cannot be parsed, the counts are null and the rest of the answer stands.
+
 ### `asusrouter_get_status`
 
-Call first. Router model, firmware, uptime, CPU and RAM use, WAN up or down, node count and how many are in each `state`, client counts (online, wired, wireless by band), and `warnings`: stale node, node offline, firmware update available, WAN down, insecure HTTP, data stale. Also `capabilities` and `limitations` in the siblings' shape (for example "wired clients behind an unmanaged switch are credited to the router", "backhaul type known only for ethernet").
+Call first. Router model, firmware, uptime, CPU and RAM use, WAN up or down, node count and how many are in each `state`, client counts (online, wired, wireless by band; a client whose band is not reported is in `online` only), and `warnings`: stale node, node offline, firmware update available, WAN down, insecure HTTP, data stale. Also `capabilities` and `limitations` in the siblings' shape (for example "wired clients behind an unmanaged switch are credited to the router", "backhaul type known only for ethernet").
 
 ### `asusrouter_list_clients`
 
-Arguments: `node` (MAC or label), `connection` (`wired`, `wireless`, `2.4GHz`, `5GHz`, `6GHz`), `online` (default `true`; `false` for offline only, `null` for both), `query` (substring over name, nickname, vendor, IP, MAC). Rows:
+Arguments: `node` (MAC or label), `connection` (`wired`, `wireless`, `2.4GHz`, `5GHz`, `6GHz`), `online` (default `true`; `false` for offline only, `null` for all), `query` (substring over name, nickname, vendor, IP, MAC). Rows:
 
 `mac`, `ip`, `name`, `name_source` (`nickname` | `dhcp` | `vendor` | `mac`), `nickname`, `dhcp_name`, `vendor`, `device_type`, `online`, `connection` (`wired` | `wireless`), `band` (`2.4GHz` | `5GHz` | `6GHz` | null), `node_mac`, `node_label`, `guest` (from `isGN`/`sdn_idx`, never the connection suffix), `rssi`, `rx_rate`, `tx_rate`, `connected_seconds`.
 
@@ -205,7 +207,7 @@ Name precedence: nickname, then DHCP name unless it equals the vendor, then vend
 
 ### `asusrouter_get_topology`
 
-Per node: `mac`, `label` (the router's alias for the node, for example a room), `model`, `firmware`, `role` (`router` | `node`), `router_reports_online`, `state`, `state_evidence`, `backhaul` (`ethernet` when `re_path=16` with no wireless parent, a band when the parent fields name one, otherwise `unknown` with the raw `re_path` value), `ports` (label, up, link rate), and `client_counts` (wired, per band).
+Per node: `mac`, `label` (the router's alias for the node, for example a room), `model`, `firmware`, `role` (`router` | `node`), `router_reports_online`, `state`, `state_evidence`, `backhaul` (`ethernet` when `re_path=16` with no wireless parent, a band when the parent fields name one, otherwise `unknown` with the raw `re_path` value), `ports` (label, up, link rate), and `client_counts` (wired, per band, total: the online clients on the node). Beside the nodes, `clients_on_no_listed_node` counts online clients on a node the list does not name, so that it and the totals add up to `clients.online` in `get_status`.
 
 `state` is one of:
 

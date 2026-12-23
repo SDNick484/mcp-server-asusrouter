@@ -323,11 +323,11 @@ On the `healthy` profile (the node has an update waiting, hence the `firmware_up
     "offline": 0
   },
   "clients": {
-    "online": 46,
-    "wired": 15,
+    "online": 52,
+    "wired": 21,
     "wireless": {
       "2.4GHz": 24,
-      "5GHz": 6,
+      "5GHz": 5,
       "6GHz": 1
     }
   },
@@ -352,7 +352,7 @@ On the `healthy` profile (the node has an update waiting, hence the `firmware_up
     "read-only: nothing here changes the router",
     "cpu_percent is the share of CPU time used since the router booted (the router reports running totals), not the current load",
     "clients behind an unmanaged switch are credited to the router, which is where the router sees them",
-    "AiMesh nodes are not counted as clients, and a client the router lists as both wired and wireless is counted once, as wireless",
+    "clients.online counts the clients whose own record says online; AiMesh nodes, and devices the router has no record of, are not counted",
     "a node is stale when the router reports it offline yet it shows signs of life; whether that matches the real fault is not yet checked on hardware",
     "WAN addresses are hidden (set ASUSROUTER_SHOW_WAN_ADDRESSES=true to show them)"
   ]
@@ -410,21 +410,21 @@ Who is on the network and where they are attached. Arguments, all optional:
 |---|---|
 | `node` | Only clients attached to this node: its MAC or its label. |
 | `connection` | `wired`, `wireless`, `2.4GHz`, `5GHz`, or `6GHz`. |
-| `online` | `true` (the default) for connected clients, `false` for offline ones, `null` for both. |
+| `online` | `true` (the default) for connected clients, `false` for offline ones, `null` for all, including any the router has no record of (`online: null`). |
 | `query` | Case-insensitive text to find in a name, nickname, vendor, IP, or MAC. |
 
 Each row has the name and where it came from (`name_source`: `nickname`, `dhcp`, `vendor`, or `mac`), the router's
 own nickname, DHCP name, and vendor fields, the node it is attached to, the band, whether it is a guest, and for
 wireless clients the signal and time connected. The name is the nickname, then the DHCP name unless it only repeats
-the vendor, then the vendor, then the MAC. Offline clients have no node or band. The `healthy` profile has 55 clients;
-three rows are shown (a guest on 2.4 GHz, a 6 GHz client with no vendor, and a wired client), and 52 are cut:
+the vendor, then the vendor, then the MAC. Offline clients have no node or band. The `healthy` profile has 52 clients;
+three rows are shown (a guest on 2.4 GHz, a 6 GHz client with no vendor, and a wired client), and 49 are cut:
 
 ```json
 {
   "system": "default",
   "generated_at": "2026-12-04T07:38:13Z",
   "stale": false,
-  "count": 55,
+  "count": 52,
   "clients": [
     {
       "mac": "AA:BB:CC:00:00:25",
@@ -535,13 +535,13 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
         }
       ],
       "client_counts": {
-        "wired": 23,
+        "wired": 26,
         "wireless": {
           "2.4GHz": 18,
-          "5GHz": 4,
+          "5GHz": 3,
           "6GHz": 1
         },
-        "total": 46
+        "total": 48
       }
     },
     {
@@ -579,16 +579,20 @@ This is the `stale_node` profile, which is where the evidence shows (the router'
       "client_counts": {
         "wired": 0,
         "wireless": {
-          "2.4GHz": 4,
-          "5GHz": 3,
+          "2.4GHz": 3,
+          "5GHz": 2,
           "6GHz": 0
         },
-        "total": 7
+        "total": 5
       }
     }
-  ]
+  ],
+  "clients_on_no_listed_node": 0
 }
 ```
+
+`client_counts` are the online clients on each node. Their totals, plus `clients_on_no_listed_node` (clients on a node
+the list does not name, for instance one just removed), add up to `clients.online` in `asusrouter_get_status`.
 
 `backhaul` is read from the router's `re_path`: `ethernet` (1, 16, 32, or 64), `2.4GHz` (2), `5GHz` (4, 6, 8, or 10),
 `6GHz` (128), or `mlo` (512). Any other value is `unknown`, and so is a node whose parent fields contradict its
@@ -851,15 +855,17 @@ the field is `null` or `unknown`.
   its receive rate from the client, as seen on hardware for one client ([AR-012](#what-is-not-yet-confirmed)).
 - **Firmware availability for a node comes from its own record.** The router's update check speaks only for the router
   ([AR-007](#what-is-not-yet-confirmed), [AR-010](#what-is-not-yet-confirmed)). An offline node's is `null`.
-- **Client counts differ between tools.** `asusrouter_get_status` leaves AiMesh nodes out of the counts and counts a
-  client the router lists as both wired and wireless once, as wireless. `asusrouter_get_topology` reports what the
-  router lists under each node, which includes the node itself where the router sees it on a wired port (on the
-  `healthy` profile the router's 17 wired entries include the node). `asusrouter_list_clients` also includes online
-  wired clients that the router lists under no node, credited to the router ([AR-011](#what-is-not-yet-confirmed)):
-  on the `healthy` profile the status says 46 clients are online (15 wired) and the list has 55 (23 wired). On
-  hardware the list is the one that matched the web UI's Network Map client list, apart from two extra rows (the
-  AiMesh node itself, and one MAC the router has no record for); the status count matched the AiMesh page's total
-  and was 6 or 7 wired clients short of Network Map. Making the three agree is planned work.
+- **A client is online when its own record says so.** That is the list the web UI's Network Map showed on hardware, and
+  `asusrouter_get_status`, `asusrouter_get_topology`, and `asusrouter_list_clients` all count it. AiMesh nodes are not
+  clients. A device the router lists under a node but has no record of is not counted; `asusrouter_list_clients` shows
+  it, with `online: null`, only when asked for all clients. A client whose band the router does not report is in the
+  total but in no band, so the parts can add up to less than the total (on the `healthy` profile, 51 of 52). Reads made
+  some seconds apart can still differ, as clients come and go. The counts agreeing with Network Map has not been
+  checked again on hardware since the three tools were made to share this rule ([AR-011](#what-is-not-yet-confirmed)).
+- **Two other places count something else.** `clients` per radio in `asusrouter_get_wifi` is what the router lists on that
+  radio, records or not, and the web UI's AiMesh page counts what it lists under each node.
+- **Client counts can be `null`.** When the router's client list cannot be parsed, the status and the topology still
+  answer, with no counts, and `asusrouter_list_clients` fails with `parse_failed`.
 - **Answers can be up to an hour old** (firmware), and are marked `stale` when they are older than the cache allows
   because the router could not be read.
 - **One router system per instance.** For a second router, run a second instance with its own label.
@@ -878,7 +884,7 @@ The first pass (2026-12-04, a ZenWiFi BT8 router and one ZenWiFi BD5 node on a c
 the other nine registered at the time, five were seen in part (AR-007, AR-008, AR-009, AR-011, and AR-014) and stay
 `simulator-only` until the rest is checked, and four need something that has not happened yet: a second device to log in from (AR-005), a firmware
 update (AR-006 and AR-010), or a stuck node (AR-002). Nothing was contradicted. One thing the pass found that is not
-an assumption: the three tools count online clients differently (see [Known limits](#known-limits)).
+an assumption: the three tools counted online clients differently, which is fixed since (see [Known limits](#known-limits)).
 AR-015 and AR-017 were added after that pass. The server's own answers for a cabled node and a connected WAN looked right
 on 2026-12-22, but nobody compared them with the web UI, so both stay `simulator-only`.
 

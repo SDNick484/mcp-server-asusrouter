@@ -151,7 +151,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "Where a client is attached is resolved from the router's lists and the client's own record: an online wired "
         "client that is in no node's list is on the router (taken as the first node of the onboarding list); a "
         "client listed under two nodes is where its record puts it (amesh_papMac, then isWL); isWL 0 means wired and "
-        "any other value means wireless; and a record that says offline (isOnline 0) beats being listed under a node.",
+        "any other value means wireless; a record that says offline (isOnline 0) beats being listed under a node; and "
+        "a MAC listed under a node with no record of its own is not counted as online.",
         "Phase 0 captures: every node MAC matched the AiMesh list, and clients behind a plain switch were credited "
         "to the router. In the fixtures a few online wired clients are in no node list, one client is listed under "
         "both the router (wired_mac) and a node (2G_2), and one client listed under a node has isOnline 0. Which "
@@ -163,7 +164,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "same wired or wireless type, band, and node in the payload (about 50 clients, 6 of them on the node), "
             "wired rows had no band, and no wireless row lacked one. Three wired clients plugged in during the pass "
             "were credited to the router, as the web UI showed. A wired client on a node's port (step 10), a client "
-            "moving between nodes (step 11), and a client going offline (step 12) have not been checked."
+            "moving between nodes (step 11), and a client going offline (step 12) have not been checked. "
+            "The web UI's list left out one MAC with no record, listed as wired; one listed under a radio (the "
+            "fixtures have one) has not been compared."
         ),
     ),
     Assumption(

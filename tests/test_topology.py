@@ -36,7 +36,7 @@ class FakeData:
         self.fresh = fresh or Freshness(False, 0.0, None)
 
     async def fetch(self, group: str) -> tuple[dict[str, Any], Freshness]:
-        assert group == "topology"
+        assert group in ("topology", "clients")
         return self.sources, self.fresh
 
 
@@ -46,10 +46,12 @@ def crafted(
     attached: dict[str, dict[str, list[str]]] | None = None,
     ports: dict[str, dict[str, dict[str, Any]]] | None = None,
     identity: dict[str, Any] | None = None,
+    records: dict[str, dict[str, Any]] | None = None,
 ) -> FakeData:
     return FakeData(
         {
             "onboarding": {"nodes": nodes, "attached": attached or {}, "wired": {}, "wireless": {}},
+            "update_clients": records or {},
             "port_status": ports if ports is not None else {},
             "hook_identity": identity if identity is not None else {"lan_hwaddr": ROUTER},
         }
@@ -138,7 +140,7 @@ async def test_blank_port_labels_are_null_not_invented(stale):
     assert next(p for p in router["ports"] if p["port"] == "U1")["label"] is None  # a blank label on a live router
 
 
-async def test_client_counts_per_node_from_the_attached_list(healthy, stale):
+async def test_client_counts_per_node(healthy, stale):
     healthy_nodes = by_mac(await build_topology(healthy, CFG))
     assert healthy_nodes[NODE]["client_counts"] == {
         "wired": 0,
@@ -146,15 +148,15 @@ async def test_client_counts_per_node_from_the_attached_list(healthy, stale):
         "total": 1,
     }
     assert healthy_nodes[ROUTER]["client_counts"] == {
-        "wired": 17,
-        "wireless": {"2.4GHz": 23, "5GHz": 6, "6GHz": 1},
-        "total": 47,
+        "wired": 21,
+        "wireless": {"2.4GHz": 23, "5GHz": 5, "6GHz": 1},
+        "total": 51,  # one wireless client's band is not reported
     }
     stale_nodes = by_mac(await build_topology(stale, CFG))
     assert stale_nodes[NODE]["client_counts"] == {
         "wired": 0,
-        "wireless": {"2.4GHz": 4, "5GHz": 3, "6GHz": 0},
-        "total": 7,
+        "wireless": {"2.4GHz": 3, "5GHz": 2, "6GHz": 0},
+        "total": 5,  # the router lists 7: one's record says offline, and one's puts it on the router's wire
     }
 
 

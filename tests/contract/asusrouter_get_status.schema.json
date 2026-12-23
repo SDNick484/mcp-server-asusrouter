@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "ClientCounts": {
+    "ClientTally": {
       "properties": {
         "online": {
           "type": "integer"
@@ -64,7 +64,14 @@
       "type": "array"
     },
     "clients": {
-      "$ref": "#/$defs/ClientCounts"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClientTally"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "cpu_percent": {
       "anyOf": [
