@@ -6,6 +6,10 @@
 
 - `asusrouter_get_status`, `asusrouter_get_topology`, and `asusrouter_list_clients` count online clients by one rule, the one the web UI's Network Map showed on hardware: the client's own record says online, and it is not an AiMesh node. `asusrouter_list_clients` no longer lists AiMesh nodes, and gives `online: null` (listed only when asked for all clients) to a device the router has no record of; topology gains `clients_on_no_listed_node`; status `clients` and topology `client_counts` are `null` when the client list cannot be parsed (#36).
 
+### Changed
+
+- The minimum `mcp` is now 2.4 (was 2.3), the release the tests run on, so an upgrade of an existing install moves to it. The minimum PyJWT is now 2.15 (was 2.10): older versions can raise a `RecursionError` in the key lookup of the Cloudflare Access check (GHSA-42vr-xj54-vc7v).
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

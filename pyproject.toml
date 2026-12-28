@@ -23,14 +23,14 @@ classifiers = [
     "Topic :: Home Automation",
 ]
 dependencies = [
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
     # Used only to parse the router's responses (src/asusrouter_mcp/parse.py is the one importer, a test
     # enforces it). <1.22: parse.py calls the library's endpoint readers, so a new minor version has to pass
     # the fixture suite before this bound moves.
     "asusrouter>=1.21.3,<1.22",
     "aiohttp>=3.10,<4",      # our own client (client.py), and the pinned-fingerprint TLS session (tls.py)
     "typing_extensions>=4.7",
-    "pyjwt[crypto]>=2.10",   # verifying Cloudflare Access assertions (remote.py)
+    "pyjwt[crypto]>=2.15",   # verifying Cloudflare Access assertions (remote.py)
     "uvicorn>=0.31",         # the HTTP transport (remote.py)
 ]
 
