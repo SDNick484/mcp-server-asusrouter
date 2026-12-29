@@ -6,10 +6,15 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from mcp_types import ElicitResult
+from mcp.server.request_state import RequestStateBoundary
+from mcp.shared.exceptions import MCPError
+from mcp_types import ElicitResult, InputRequiredResult
 
 from asusrouter_mcp import remote
+from asusrouter_mcp.server import build_server
 from asusrouter_mcp.write_tools import port_forward
+
+from .test_remote import automation_cfg, http_client, running, say_yes, token
 
 pytestmark = pytest.mark.anyio
 
@@ -50,10 +55,8 @@ def answering(confirm: bool, asked: list[str] | None = None) -> Any:
 
 
 @pytest.fixture
-def rig_for(write_rig, monkeypatch):
+def rig_for(write_rig):
     async def start(nvram: dict[str, str] | None = None, *, confirm: bool = True, asked: list[str] | None = None):
-        # The record of used confirmations is the process's: each rig stands for a new server.
-        monkeypatch.setattr(remote, "_used_confirmations", {})
         options = {"elicitation_callback": answering(confirm, asked)}
         return await write_rig(nvram=state() if nvram is None else nvram, client_options=options)
 
@@ -358,3 +361,50 @@ async def test_a_router_that_rewrites_the_new_row_in_the_longer_form_still_reads
 
     rig.router.on_write = longer
     assert (await rig.confirm(TOOL, **ADD))["status"] == "applied"
+
+
+# --- how the server seals a person's yes -----------------------------------------------------------------------------
+
+
+async def test_the_server_seals_a_yes_with_the_shared_policy(rig_for):
+    rig = await rig_for()
+    server = build_server(rig.ctx.config, context=rig.ctx)
+    boundary = [m for m in server._lowlevel_server.middleware if isinstance(m, RequestStateBoundary)]
+    assert len(boundary) == 1
+    security = boundary[0]._security
+    assert security.bind_principal is remote.caller_principal and security.ttl == remote.CONFIRM_TIMEOUT
+
+
+async def test_the_same_preview_asked_again_is_asked_and_answered(rig_for):
+    asked: list[str] = []
+    rig = await rig_for(asked=asked)
+    for _ in range(2):
+        assert (await rig.call(TOOL, **ADD))["status"] == "preview"
+    assert len(asked) == 2
+
+
+async def test_a_yes_from_one_caller_is_not_accepted_from_another(rig_for):
+    rig = await rig_for()
+    server = build_server(rig.ctx.config, context=rig.ctx)
+    async with running(automation_cfg(), [], server=server) as base:
+        mine = http_client(base, token(email="user@example.com"), mode="2026-07-28", elicitation_callback=say_yes)
+        theirs = http_client(base, token(email="other@example.com"), mode="2026-07-28", elicitation_callback=say_yes)
+        async with mine, theirs:
+            preview = (await mine.call_tool(TOOL, ADD)).structured_content
+            assert preview is not None
+            args = {**ADD, "confirm_token": preview["confirm_token"]}
+            first = await mine.session.call_tool(TOOL, args, allow_input_required=True)
+            assert isinstance(first, InputRequiredResult) and first.input_requests
+            (key,) = first.input_requests
+            yes = {key: ElicitResult(action="accept", content={"confirm": True})}
+            retry: dict[str, Any] = {
+                "input_responses": yes,
+                "request_state": first.request_state,
+                "allow_input_required": True,
+            }
+            with pytest.raises(MCPError, match="Invalid or expired requestState"):
+                await theirs.session.call_tool(TOOL, args, **retry)
+            assert rig.router.writes == []
+            done = await mine.session.call_tool(TOOL, args, **retry)
+            assert done.structured_content is not None and done.structured_content["status"] == "applied"
+    assert len(rig.router.writes) == 1

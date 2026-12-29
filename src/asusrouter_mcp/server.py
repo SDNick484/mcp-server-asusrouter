@@ -20,7 +20,7 @@ from typing import Final
 
 from mcp.server import MCPServer
 
-from . import __version__, reads, write_tools
+from . import __version__, reads, remote, write_tools
 from .config import Config
 from .context import AppContext, make_context
 from .tools import trim_tools
@@ -66,7 +66,14 @@ def build_server(config: Config, *, context: AppContext | None = None) -> MCPSer
 
     writers = write_tools.enabled(config)  # empty unless ASUSROUTER_ENABLE_WRITES is on
     instructions = WRITE_INSTRUCTIONS if writers else INSTRUCTIONS
-    mcp = MCPServer("asusrouter", version=__version__, instructions=instructions, lifespan=lifespan)
+    mcp = MCPServer(
+        "asusrouter",
+        version=__version__,
+        instructions=instructions,
+        lifespan=lifespan,
+        # How a person's yes to a costly call is sealed: bound to the caller who was asked, one yes for one run.
+        request_state_security=remote.request_state_security(),
+    )
     for module in reads.MODULES:
         module.register(mcp, ctx)
     for writer in writers:
