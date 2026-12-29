@@ -800,6 +800,7 @@ client's internet access, guest networks, LEDs, port forwards, and reboots.
 | Tool | What it changes | Tier | Reboot |
 |---|---|---|---|
 | `asusrouter_set_client_block` | One client's internet access, blocked or not | `everyday` | no |
+| `asusrouter_set_guest_network` | Switches an existing guest network on or off. The radios restart. | `everyday` | no |
 | `asusrouter_set_leds` | The router's LEDs, on or off | `everyday` | no |
 
 Every write tool works the same way:
@@ -857,6 +858,60 @@ that changes its (private) MAC is a different client. What the router does with 
 ```
 
 <!-- guest network on or off -->
+
+### asusrouter_set_guest_network
+
+Switches a guest network that already exists on or off, on all its bands. `ssid` is its name, exactly as
+[`asusrouter_get_wifi`](#asusrouter_get_wifi) shows it in `guest_networks`, and `on` is `true` or `false`. It never
+creates a network, and never changes a name or changes, reads, or shows a password.
+
+**The router restarts its radios for this**, so every Wi-Fi device on every network, not only the guests, drops for a
+moment. That includes the device you are asking from, if it is on Wi-Fi.
+
+ASUSWRT keeps guest networks in one of two ways, and this tool supports one of them:
+
+- **Network profiles**, the newer way ("Guest Network Pro"). Supported, for profiles of the router's types `Guest` and
+  `LEGACY` (a guest network of the classic kind). The others (IoT, Kids, VPN, and so on) and the main network are never
+  switched.
+- **Separate settings per band**, on older firmware. Refused, because no such router was there to learn from.
+
+It refuses with `write_refused`, and sends nothing, on the second kind, on a router whose answers do not say clearly
+which kind it is, when no guest network or more than one has the name, and when the router's list of networks is not in
+a form that can be sent back with every other entry unchanged. `request` shows that list (`sdn_rl`) as it will be sent:
+an entry for each network, with its index, type, and flag. The Wi-Fi passwords are in another setting, which this tool
+cannot read. How the router takes the change is [not yet confirmed](#what-is-not-yet-confirmed) (AR-022).
+
+The network has two flags, its profile's and its access points', and is on when both are. `schedule` is `none`,
+`weekly`, `one time`, or `unknown`; the tool leaves a schedule as it is. A preview:
+
+```json
+{
+  "system": "default",
+  "generated_at": "2026-12-29T10:00:00Z",
+  "stale": false,
+  "status": "preview",
+  "message": "Nothing has changed yet. To make this change, call again with the same arguments and this confirm_token.",
+  "current": {
+    "ssid": "example-ssid-2",
+    "profile": 1,
+    "profile_enabled": "on",
+    "access_points_enabled": "on",
+    "schedule": "none"
+  },
+  "changes": [
+    {"setting": "profile_enabled", "before": "on", "after": "off"},
+    {"setting": "access_points_enabled", "before": "on", "after": "off"}
+  ],
+  "effect": "The guest network goes off, and every device on it is disconnected until it is on again. The router restarts its radios for this: every Wi-Fi device on every network, the main one included, drops for a moment. No other network's settings change.",
+  "request": {
+    "service": "restart_wireless;restart_sdn 1",
+    "sdn_rl": "<0>DEFAULT>1>0>0>0>0>0>0>0>0>0>0>0>0<1>LEGACY>0>0>0>1>0>0>0>0>0>0>0>0>0",
+    "apg1_enable": "0"
+  },
+  "confirm_token": "example-token",
+  "expires_in_seconds": 120
+}
+```
 
 <!-- LEDs on or off -->
 
@@ -1032,6 +1087,7 @@ library's source and a synthetic fixture alone.
 | AR-018 | A change is one request whose body is compact JSON with every value as text, and the router's answer names the service it accepted. | medium | `simulator-only` |
 | AR-019 | A setting that was taken reads back with its new value within 10 seconds, and one that was not with its old value. | low | `simulator-only` |
 | AR-020 | One client is blocked by its entry (type 2) in the router's parental control lists while the master switch is on, and the lists can be saved together with `restart_firewall`. | low | `simulator-only` |
+| AR-022 | On firmware that keeps its networks as profiles (`mtlancfg` in `rc_support`, entries in `sdn_rl`), a guest network is a `Guest` or `LEGACY` profile, and changing its flag there and on its AP group, then restarting the radios and that profile, switches it and nothing else. | low | `simulator-only` |
 | AR-024 | `led_val` is the router's LED switch (0 off, 1 on), `start_ctrl_led` puts it into effect, and the router's AiMesh entry reports and follows it. Whether the nodes' LEDs follow is not assumed. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id a read relies on, read-only, saying what to

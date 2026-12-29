@@ -28,6 +28,7 @@ MODULES: Final[tuple[str, ...]] = (
     # block or unblock a client
     "clients",
     # guest network on or off
+    "guest",
     # LEDs on or off
     "led",
     # port forward add or remove
