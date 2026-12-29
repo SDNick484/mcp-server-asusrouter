@@ -38,10 +38,11 @@ WRITE_TOOLS: tuple[str, ...] = (
     # port forward add or remove
     "asusrouter_set_port_forward",
     # reboot the router or one node
+    "asusrouter_reboot",
 )
 
 # Those of them that need ASUSROUTER_ENABLE_DISRUPTIVE too. One name per line.
-DISRUPTIVE_TOOLS: tuple[str, ...] = ()
+DISRUPTIVE_TOOLS: tuple[str, ...] = ("asusrouter_reboot",)
 
 # Every template a write tool may send: action name -> (mode, service, fields). Pinned, so that a change to what the
 # router can be asked to do shows in review on its own line.
@@ -74,6 +75,8 @@ TEMPLATES: dict[str, tuple[str, str | None, tuple[str, ...]]] = {
     # port forward add or remove
     "port_forward.set": ("apply", "restart_firewall", ("vts_rulelist",)),
     # reboot the router or one node
+    "reboot.router": ("apply", "reboot", ()),
+    "reboot.node": ("device_reboot", None, ("device_list",)),
 }
 
 WRITES = {"ASUSROUTER_ENABLE_WRITES": "true"}

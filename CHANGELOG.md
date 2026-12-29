@@ -10,6 +10,7 @@
 - `asusrouter_set_leds` (a write tool, only with `ASUSROUTER_ENABLE_WRITES=true`): turns the router's LEDs on or off after a preview and a confirmation, and reads the state back; whether it reaches the AiMesh nodes' LEDs is not known (AR-024, unconfirmed on hardware) (#17).
 - `asusrouter_set_guest_network`, a write tool (off by default): switches an existing guest network on or off by its name, on firmware that keeps its networks as profiles (`sdn_rl`), and refuses any other firmware with nothing sent; the radios restart, so every Wi-Fi device drops for a moment (AR-022, unconfirmed on hardware; #16).
 - `asusrouter_set_port_forward` (tier `costly`, only with writes enabled) adds or removes one port forwarding rule: it keeps every other rule byte for byte, takes only a host inside the LAN subnet, refuses an overlapping port and a list it cannot send back exactly, and never switches port forwarding on or off (AR-026, unconfirmed on hardware; #18).
+- `asusrouter_reboot` restarts the router or one AiMesh node, named by its MAC, after a preview of what drops; it needs both `ASUSROUTER_ENABLE_WRITES=true` and `ASUSROUTER_ENABLE_DISRUPTIVE=true`, and its answer is always `unconfirmed`. An admitted Access service token may use it unless `MCP_AUTOMATION_TIERS=read` is set (AR-028 to AR-030, unconfirmed on hardware; #19).
 
 ### Fixed
 

@@ -1,0 +1,161 @@
+{
+  "$defs": {
+    "WriteChange": {
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "setting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "setting",
+        "before",
+        "after"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "The answer of every write tool.",
+  "properties": {
+    "age_seconds": {
+      "type": "number"
+    },
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/WriteChange"
+      },
+      "type": "array"
+    },
+    "confirm_token": {
+      "type": "string"
+    },
+    "current": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "type": "object"
+    },
+    "effect": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expires_in_seconds": {
+      "type": "integer"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "request": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "router_needs_seconds": {
+      "type": "integer"
+    },
+    "stale": {
+      "type": "boolean"
+    },
+    "stale_reason": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "preview",
+        "no_change",
+        "state_changed",
+        "applied",
+        "not_applied",
+        "unconfirmed"
+      ],
+      "type": "string"
+    },
+    "system": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "system",
+    "generated_at",
+    "stale",
+    "status",
+    "message",
+    "current",
+    "changes",
+    "effect",
+    "request"
+  ],
+  "type": "object"
+}
