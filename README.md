@@ -803,6 +803,7 @@ client's internet access, guest networks, LEDs, port forwards, and reboots.
 | `asusrouter_set_guest_network` | Switches an existing guest network on or off. The radios restart. | `everyday` | no |
 | `asusrouter_set_leds` | The router's LEDs, on or off | `everyday` | no |
 | `asusrouter_set_port_forward` | Adds or removes one port forwarding rule, so it opens or closes a LAN service to the internet. | `costly` | no |
+| `asusrouter_reboot` | Restarts the router, or one AiMesh node | `power-off` | yes |
 
 Every write tool works the same way:
 
@@ -976,6 +977,71 @@ and applies the list is not confirmed on hardware (AR-026).
 
 <!-- reboot the router or one node -->
 
+### asusrouter_reboot
+
+Restarts the router, or one AiMesh node. It exists only with both `ASUSROUTER_ENABLE_WRITES=true` and
+`ASUSROUTER_ENABLE_DISRUPTIVE=true`.
+
+**Before you set `ASUSROUTER_ENABLE_DISRUPTIVE=true`, decide who may use it.** The server does not make sure that a person
+said yes. The `confirm_token` goes to whoever asked for the preview, which can be a script or a model acting alone:
+
+- **An Access service token** listed in `MCP_ALLOWED_SERVICE_TOKENS` can preview and confirm a restart with nobody
+  involved, because `MCP_AUTOMATION_TIERS` is `read,power-off` unless you set it, and this tool is `power-off`. Set
+  `MCP_AUTOMATION_TIERS=read`: such a token is then refused even the preview, and keeps the six read tools. A token that
+  is not listed gets a 403 either way, and none is listed by default.
+- **A person's login, and a local caller** (stdio, or HTTP without Access, which with `--insecure-no-auth` is anyone who
+  can reach the port) may use every tier. No setting narrows that, and the server asks nothing more. What stands between
+  the model and a restart is your MCP client's own question before a tool call, so do not set this tool to always allow.
+
+**Arguments.** `target` is `"router"`, or the MAC of one node as [`asusrouter_get_topology`](#asusrouter_get_topology) lists
+it. There is no way to name several, or all. The library says that a node restart sent without a node restarts the whole
+mesh, so the request cannot be built without exactly one MAC. Refused with `write_refused`: a MAC that is no node, the
+router's own MAC, a node the router does not report as restartable, and either target when the router's node list does
+not show which entry is the router. If the node list (or, for a node, its ports or the client list) cannot be read, there
+is no preview.
+
+**What drops.** For the router: every client, and the internet connection. For a node, `current` names them:
+
+- `clients` are on the node itself, from a fresh client list. If one joins or leaves before you confirm, the answer is
+  `state_changed` with a new preview.
+- `downstream_nodes` connect through the node as the router reports it, and `downstream_clients` are on those.
+- `nodes_with_unknown_uplink` may or may not connect through it: the router does not say.
+- A wired device behind the node that the router lists elsewhere ([Known limits](#known-limits)) can drop without being
+  named.
+
+How long the router or a node is gone is not known. An example, for the node of the healthy fixture (cut to the parts that
+differ between tools):
+
+```json
+{
+  "status": "preview",
+  "current": {
+    "target": "node-1 (AA:BB:CC:00:00:02)",
+    "state": "online",
+    "clients": ["client-12 (AA:BB:CC:00:00:0F)"],
+    "downstream_nodes": [],
+    "downstream_clients": [],
+    "nodes_with_unknown_uplink": []
+  },
+  "changes": [{"setting": "node", "before": "online", "after": "restarting"}],
+  "request": {"device_list": "AA:BB:CC:00:00:02"}
+}
+```
+
+**A confirmed call answers `unconfirmed`, never `applied`.** A restart outlasts the call, so there is no read-back, and the
+router's reply to the request proves nothing. Do not send it again. Look in a few minutes instead:
+
+- **The router:** `uptime_seconds` in `asusrouter_get_status`, with `stale` false, is shorter than the time since the
+  request. Until then the server may answer from its cache (`stale` true) or say that it is backing off.
+- **A node:** `asusrouter_get_topology` shows whether it is `online`. The router reports no uptime for a node, so nothing
+  here can show that it restarted.
+
+**A stuck node.** Whether the request reaches a node that is `stale` or `offline` is not known
+([AR-030](#what-is-not-yet-confirmed)). The tool sends it if you confirm, and promises nothing: it may do nothing at all,
+and then switching the node's power off and on is the way.
+
+Nothing restarts by itself: there is no schedule, no repeat, and no restart because of what a read found.
+
 ## Try it without a router
 
 `sim` runs the real server against a fake router on `127.0.0.1` that serves the sanitised fixtures, so you can see
@@ -1124,6 +1190,9 @@ library's source and a synthetic fixture alone.
 | AR-022 | On firmware that keeps its networks as profiles (`mtlancfg` in `rc_support`, entries in `sdn_rl`), a guest network is a `Guest` or `LEGACY` profile, and changing its flag there and on its AP group, then restarting the radios and that profile, switches it and nothing else. | low | `simulator-only` |
 | AR-024 | `led_val` is the router's LED switch (0 off, 1 on), `start_ctrl_led` puts it into effect, and the router's AiMesh entry reports and follows it. Whether the nodes' LEDs follow is not assumed. | low | `simulator-only` |
 | AR-026 | The port forwards are one `vts_rulelist` text of `<name>external>ip>internal>protocol>source` rows, a range written `low:high`, saved whole and applied by restarting the firewall, and `lan_ipaddr` with `lan_netmask` is the LAN subnet. | low | `simulator-only` |
+| AR-028 | The service `reboot` restarts the router and no AiMesh node, and the router's uptime starts again from zero. | medium | `simulator-only` |
+| AR-029 | The mode `device_reboot` with one MAC in `device_list` restarts that node and nothing else, and capability 2, bit 0, says that a node can be restarted so. | medium | `simulator-only` |
+| AR-030 | Open: whether a node restart reaches a node that is stale or offline. If it does not, the request restarts nothing else instead. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id a read relies on, read-only, saying what to
 compare with the web UI and what confirms or contradicts it, and under each step what the pass saw. What only a write

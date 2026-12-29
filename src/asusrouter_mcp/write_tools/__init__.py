@@ -34,6 +34,7 @@ MODULES: Final[tuple[str, ...]] = (
     # port forward add or remove
     "port_forward",
     # reboot the router or one node
+    "reboot",
 )
 
 

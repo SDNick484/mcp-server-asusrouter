@@ -59,6 +59,9 @@ One row per id. An id is listed here or in the read-only checklist, never in bot
 | AR-022 | asusrouter_set_guest_network | `simulator-only` |
 | AR-024 | asusrouter_set_leds | `simulator-only` |
 | AR-026 | asusrouter_set_port_forward | `simulator-only` |
+| AR-028 | asusrouter_reboot | `simulator-only` |
+| AR-029 | asusrouter_reboot | `simulator-only` |
+| AR-030 | asusrouter_reboot | `simulator-only` |
 
 ## Write steps
 
@@ -268,3 +271,46 @@ rules you made by hand, how the tool showed them.
 **Result:** not run.
 
 <!-- reboot the router or one node -->
+
+### Write step: asusrouter_reboot
+
+**Verifies:** AR-028, AR-029, AR-030.
+
+**Kind:** reboot
+
+**Before:** Everyone on the network knows that it goes down, twice. You can reach the power plug of the router and of
+the node, because the way back from a restart that hangs is to unplug it. If the server admits an Access service token,
+`MCP_AUTOMATION_TIERS=read` is set. The mesh is healthy: `asusrouter_get_topology` shows the node `online`. Note
+`uptime_seconds` from `asusrouter_get_status`, and how the node's light looks when it is running.
+
+**Do:** (1) Ask for a restart of the node, by its MAC, and read the preview. Compare `clients` with the devices the web
+UI lists on that node (AiMesh, the node, its clients). Confirm, and watch the node's light, the router's light, and the
+web UI's AiMesh page with a clock at hand. Then read `uptime_seconds` again. (2) When everything is back, ask for a
+restart of the router, read the preview, and confirm. Watch both lights again. Ask for `asusrouter_get_status` once a
+minute, and no more often, until it answers with `stale` false. (3) Only when a node next is `stale`, which may be
+months from now: note its state and evidence from `asusrouter_get_topology`, ask for a restart of that node, read the
+preview, confirm once, and watch for ten minutes. Do not provoke this state, and do not send the request again.
+
+**Confirms:** (1) The answer is `unconfirmed`. The node, and only the node, restarts (its light goes through its start
+sequence), the clients in the preview are the ones that drop, and the router's `uptime_seconds` has kept rising. That is
+AR-029. (2) The answer is `unconfirmed`, the router restarts and the node does not, and the first `uptime_seconds` with
+`stale` false is shorter than the time since you confirmed. That is AR-028. (3) The preview says that it is not known
+whether the request reaches the node. Then either answer settles the question in AR-030: the node restarts and comes
+back `online`, or nothing happens to it. In both cases the router's `uptime_seconds` has kept rising.
+
+**Contradicts:** (1) The router, or another node, restarts too: stop the pass, switch the write tools off, and record it
+under AR-029. This is the case the tool must never cause. Nothing restarts within ten minutes: AR-029, with `accepted`
+from the server's log. (2) The node restarts as well, or nothing does, or the router restarted and its `uptime_seconds`
+did not start again: AR-028. (3) The router or another node restarts: stop as in (1), and record it under AR-030. A
+client that dropped in (1) without being in the preview is not a contradiction if it is on a cable: note it, because
+the preview warns of that. An answer of `applied` anywhere is a defect in the server.
+
+**Undo:** Nothing to put back: a restart changes no setting. If the router or the node is not back after ten minutes,
+unplug it, wait ten seconds, and plug it in again. If a setting is not what it was, load the saved settings file.
+
+**Record:** AR-028, AR-029, and AR-030, each with the model, the firmware, the `accepted` value from the log, and how
+long the device was gone, from the light and from the web UI. For AR-028 say whether an answer came before the router
+went down. AR-030 stays `simulator-only` until part (3) has run. When it has, say in the note which way it went, and
+change the tool's preview and the README to say what was seen.
+
+**Result:** not run.

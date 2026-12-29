@@ -379,6 +379,42 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "captured from a router.",
         "low",
     ),
+    Assumption(
+        "AR-028",
+        "The service reboot, run with the ordinary apply mode and no other field, restarts the router and no AiMesh "
+        "node. Its time since boot (uptimeStr in ajax_status.xml, uptime_seconds in the status) then starts again from "
+        "zero. Whether the router answers the request before it goes down, and how long it is gone, is not known.",
+        "The asusrouter library's source, not an observation: 2.0.3, asusrouter.modules.common.command line 64 "
+        "(REBOOT) and asusrouter.modules.service.action lines 46 to 53, and 1.21.4, asusrouter.modules.system line 83 "
+        "(commented as the router's own restart). That no node restarts with it is read from the separate mesh mode "
+        "(AR-029), and nothing says it outright. The library allows 30 seconds before its first question and 300 in "
+        "all (2.0.3, asusrouter.asusrouter lines 94 to 97), which is its choice and not a measured time. The fake "
+        "router in the tests takes the request and stays up.",
+        "medium",
+    ),
+    Assumption(
+        "AR-029",
+        "The mode device_reboot, with no service and a device_list of one node's MAC in upper case with colons, "
+        "restarts that node and nothing else. A node that can be restarted this way has bit 0 of capability 2 set in "
+        "its onboarding record.",
+        "The asusrouter library's source, not an observation: 2.0.3, asusrouter.modules.aimesh.action lines 38 to 48 "
+        "and the request at its end (the mode, the list, and the feature it checks first), "
+        "asusrouter.modules.aimesh.capability (capability 2, bit 0), and asusrouter.modules.common.command line 29, "
+        "which says that the same mode without a list restarts the router and all nodes. 1.21.4 sends the same two "
+        "fields (asusrouter.modules.system lines 173 to 195) and does not check the capability. Both captures show "
+        "capability 2 as 1 for the router and the node. No answer to this request was captured.",
+        "medium",
+    ),
+    Assumption(
+        "AR-030",
+        "Open question: whether a node restart (AR-029) reaches a node in the stale or offline state. The server takes "
+        "neither answer for granted and says so in the preview. It does rely on the request being harmless: that a "
+        "router that cannot reach the node restarts nothing else instead.",
+        "Nothing observed. The node's sync port was closed when it was stuck (spec section 11), and the router may "
+        "need it to pass the request on. asusrouter 2.0.3 does not send a restart for a node the router reports "
+        "offline (asusrouter.modules.aimesh.action, _is_eligible), without saying why; 1.21.4 does not check.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)
