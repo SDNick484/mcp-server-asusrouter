@@ -56,6 +56,7 @@ One row per id. An id is listed here or in the read-only checklist, never in bot
 | AR-018 | the framework | `simulator-only` |
 | AR-019 | the framework | `simulator-only` |
 | AR-020 | asusrouter_set_client_block | `simulator-only` |
+| AR-022 | asusrouter_set_guest_network | `simulator-only` |
 | AR-024 | asusrouter_set_leds | `simulator-only` |
 
 ## Write steps
@@ -139,6 +140,50 @@ had to be on, what the page showed, how long connections dropped, and how the st
 **Result:** not run.
 
 <!-- guest network on or off -->
+
+### Write step: asusrouter_set_guest_network
+
+**Verifies:** AR-022.
+
+**Kind:** changes a setting, service interruption. The router restarts its radios twice, once for the change and once
+for its undo, and every Wi-Fi device on every network drops for a moment each time.
+
+**Before:** Pick a time when nobody minds the Wi-Fi dropping, and run the server and the web UI from devices on a cable.
+There must be a guest network that is on already, with a device on it that you can watch; do not create one for this
+step. In the web UI, note every network's name, whether it is on, its bands, and its schedule. On the watched device,
+save the guest network so that it joins again by itself. Call `asusrouter_get_wifi` and note its `guest_networks`.
+
+**Do:** (1) Ask for the preview of switching that guest network off, by the `ssid` `asusrouter_get_wifi` shows. Stop
+here if it is refused, and read the message. Otherwise read `current`, and compare the list in `request` (`sdn_rl`)
+with the web UI: one entry per network, and exactly one flag (the third column) that differs from how things are. (2)
+Confirm it. Time how long Wi-Fi is gone for a device on the main network. Reload the web UI's network page, look for the
+guest network's name with a phone near the router and near each AiMesh node, and call `asusrouter_get_wifi` again. (3)
+Switch it on again with its own preview and confirmation, and check the same things.
+
+**Confirms:** (1) a preview, not a refusal, with `profile_enabled` and `access_points_enabled` both `on` and the
+`schedule` the web UI shows. (2) answers `applied`; the web UI shows the guest network off and every other network as
+you noted it; its name is gone from the air on every band, at the router and at each node; the main network is back
+after a short drop; and the guest slots `asusrouter_get_wifi` shows for that name say `enabled: false`. (3) answers
+`applied`, and the watched device joins again by itself, with the password it had.
+
+**Contradicts:** (1) A refusal on a router whose web UI manages guest networks. "Cannot tell" means that `mtlancfg` is
+not in `rc_support`, or that `sdn_rl` is empty: note which kind the web UI looks like, because the family is then found
+in another way than AR-022 says. "No existing guest network has exactly this name" means that the profile has another
+type, or that its name is not in `apg{n}_ssid`. "Not in a form this tool can send back" means that the list has other
+columns or characters. (2) `applied` while the network is still on the air, on any band or at a node: the flags were
+saved, and the services did not act on them or another setting decides. `not_applied` or `unconfirmed`: see the
+framework step. Any other network that changed, went missing, or stayed off: stop the pass, use the Undo, and switch the
+write tools off.
+
+**Undo:** (3) is the undo. If it does not bring the network back, switch it on in the web UI. If any other network is
+changed or missing, restore the settings file you saved before you started.
+
+**Record:** AR-022, with the model and firmware, the profile's type (`LEGACY` or `Guest`) and whether its index and AP
+group number were the same, `accepted` from the log, how long the radios were gone, whether the nodes followed, and
+whether `asusrouter_get_wifi` agreed. One type confirmed does not confirm the other: say which one it was. Do not copy
+the network names or the list itself.
+
+**Result:** not run.
 
 <!-- LEDs on or off -->
 

@@ -320,6 +320,26 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "low",
     ),
     Assumption(
+        "AR-022",
+        "Firmware that has mtlancfg in rc_support and entries in sdn_rl keeps its guest networks as network profiles. "
+        "An entry is index, type, on or off, two other columns, AP group number, and more, separated by > and led by "
+        "<, which nvram_get may encode as &#62 and &#60. A guest network is of the type Guest or LEGACY, and "
+        "apg{n}_ssid is its name, the one its wl{u}.{s} slots have. Saving the whole list with that entry's flag "
+        "changed, and apg{n}_enable, and running restart_wireless and restart_sdn with the entry's index, switches it "
+        "on all its bands and on the AiMesh nodes, changes no other network, and restarts the radios. An empty sdn_rl "
+        "and no mtlancfg mean the older per band settings.",
+        "The asusrouter library's source, 2.0.3: the choice of family (asusrouter.modules.network.source lines 32 to "
+        "52), the columns, types, and request (asusrouter.modules.network.sdn lines 37 to 44, 94 to 121, and 313 to "
+        "343), and the encoded separators (asusrouter.tools.readers.nvram_list). It reads mtlancfg from the "
+        "get_ui_support hook, and from rc_support only on old firmware; this server reads rc_support, because the hook "
+        "is not on its read allowlist. 1.21.4 does not know network profiles. Phase 0 captures (3.0.0.6.102): the "
+        "client records name a profile index and type (MAINFH 3, 4, and 5, and LEGACY 1 for the guests), so that "
+        "firmware has profiles, but sdn_rl, rc_support, and apg{n} settings were not captured. That a LEGACY profile "
+        "has an AP group of its own is the library's reading. That the nodes follow is inferred. No guest network has "
+        "ever been switched by this server.",
+        "low",
+    ),
+    Assumption(
         "AR-024",
         "The router's LED switch is the nvram setting led_val, 0 for off and 1 for on, and saving it and running "
         "start_ctrl_led switches the router's own LEDs. Where the router's own entry in get_cfg_clientlist has "

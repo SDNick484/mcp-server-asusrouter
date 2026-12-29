@@ -32,6 +32,7 @@ WRITE_TOOLS: tuple[str, ...] = (
     # block or unblock a client
     "asusrouter_set_client_block",
     # guest network on or off
+    "asusrouter_set_guest_network",
     # LEDs on or off
     "asusrouter_set_leds",
     # port forward add or remove
@@ -62,6 +63,11 @@ TEMPLATES: dict[str, tuple[str, str | None, tuple[str, ...]]] = {
         ),
     ),
     # guest network on or off
+    **{  # one per profile index i and AP group g
+        f"guest.set.{i}.{g}": ("apply", f"restart_wireless;restart_sdn {i}", (f"apg{g}_enable", "sdn_rl"))
+        for i in range(1, 17)
+        for g in range(1, 17)
+    },
     # LEDs on or off
     "leds.set": ("apply", "start_ctrl_led", ("led_val",)),
     # port forward add or remove

@@ -30,7 +30,7 @@ from asusrouter_mcp.errors import (
     WriteRefused,
     WritesDisabled,
 )
-from asusrouter_mcp.writes import Change, Plan, WriteAction, WriteAllowlist, WritingClient, make_writes
+from asusrouter_mcp.writes import Change, Plan, WriteAction, WriteAllowlist, WritingClient, _accepted, make_writes
 
 from . import writeprobe
 from .writedata import WRITE_ENDPOINT, error_text
@@ -251,6 +251,54 @@ def test_a_template_that_breaks_a_rule_cannot_exist(bad):
     WriteAction(**good)
     with pytest.raises((ValueError, __import__("re").error)):
         WriteAction(**{**good, **bad})
+
+
+@pytest.mark.parametrize(
+    "service", ["restart_probe 3", "start_probe;restart_probe 12", "restart_probe 3;start_probe", "start_probe"]
+)
+def test_a_service_may_carry_one_constant_number(service):
+    # As the library spells it (asusrouter 2.0.3, modules/service/action.py service_with_arg): "restart_sdn 3".
+    action = WriteAction(name="x", service=service, params={"probe_val": r"[01]"})
+    body = allow(action).build(action, {"probe_val": "1"})
+    assert json.loads(body) == {"action_mode": "apply", "rc_service": service, "probe_val": "1"}
+    assert body == build_service_request(service, arguments={"probe_val": "1"})
+
+
+@pytest.mark.parametrize(
+    "service",
+    [
+        "start_probe other",  # a word is not a number
+        "start_probe 3 4",
+        "start_probe  3",
+        "start_probe 3 ",
+        " start_probe",
+        "start_probe -1",
+        "start_probe 1.5",
+        "start_probe 1000",
+        "start_probe 3\n",
+        "start_probe\t3",
+        "start_probe 3; start_other",
+        "start_probe 3;",
+        ";start_probe 3",
+        "start_probe 3&&start_other",
+        "start_probe $3",
+        "start_probe \u0663",  # a digit, but not an ASCII one
+        "3 start_probe",
+        "start_probe {idx}",
+    ],
+)
+def test_a_service_carries_nothing_else(service):
+    with pytest.raises(ValueError, match="plain words"):
+        WriteAction(name="x", service=service, params={"probe_val": r"[01]"})
+
+
+def test_the_number_of_a_service_is_part_of_the_template():
+    three = WriteAction(name="x", service="restart_probe 3", params={"probe_val": r"[01]"})
+    for four in (replace(three, service="restart_probe 4"), replace(three, service="restart_probe")):
+        with pytest.raises(NotAllowed):
+            allow(three).build(four, {"probe_val": "1"})
+    assert _accepted("restart_probe 3", {"run_service": "restart_probe 3"}) is True
+    assert _accepted("restart_probe 3", {"run_service": "restart_probe 4"}) is False
 
 
 def test_a_template_cannot_be_edited_after_it_is_made():

@@ -76,7 +76,9 @@ MAX_READ_BACK: Final = 30.0  # the longest an action may keep a tool call waitin
 MAX_VALUE: Final = 8192
 
 _FIELD = re.compile(r"[A-Za-z0-9_.]+")
-_SERVICE = re.compile(r"[a-z0-9_]+(;[a-z0-9_]+)*")
+# Plain words, each with at most one number after one space ("restart_sdn 3"). The number is a constant of the template
+# like the word: a tool that needs several has one action for each.
+_SERVICE = re.compile(r"[a-z0-9_]+( [0-9]{1,3})?(;[a-z0-9_]+( [0-9]{1,3})?)*")
 _MODE = re.compile(r"[a-z_]+")
 # What any value may hold, before the parameter's own pattern narrows it. No quote or backslash, so a value cannot end
 # its place in the request; no $, backtick, &, |, ;, or control character, because the router's scripts read these
