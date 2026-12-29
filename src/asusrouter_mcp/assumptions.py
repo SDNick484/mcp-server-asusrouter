@@ -2,7 +2,8 @@
 
 Why a registry instead of comments: a comment saying "unverified" is easy to miss and never goes away. Here each
 claim has an id (``AR-nnn``) that the code and tests cite next to where they depend on it (``ASSUMPTION AR-001``),
-and ``HARDWARE_VALIDATION.md`` cites in the step that confirms it. ``tests/test_assumptions.py`` fails if they drift
+and ``HARDWARE_VALIDATION.md`` (or, for what only a write relies on, ``HARDWARE_VALIDATION_WRITES.md``) cites in the
+step that confirms it. ``tests/test_assumptions.py`` fails if they drift
 apart.
 
 The phase 0 spike (read-only, on a ZenWiFi BT8 router, firmware 3.0.0.6.102.58601, with one ZenWiFi BD5 node on
@@ -266,6 +267,35 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "the firmware web UI's own rule). Phase 0 captures: unit 0 in use and up showed state 2, stop reason 0, and "
         "auxiliary state 0 (unit 1 was not in use and showed state 4). No other value, and no down, connecting, or "
         "failed-over WAN, was captured.",
+        "low",
+    ),
+    Assumption(
+        "AR-018",
+        "A change is one POST to the endpoint writes.py names, with the session cookie, whose percent-encoded body is "
+        "one compact JSON object: the mode, the service to run, and the settings to save, every value as text. The "
+        "router saves the settings, runs the service, and answers a JSON object whose run_service repeats the service "
+        "it accepted, with restart_needed_time as its estimate in seconds. Another service named there, or none and a "
+        "false modify, is a refusal. A mode without a service names none.",
+        "The asusrouter library's source, not an observation. 2.0.3, the version this server pins, builds this body "
+        "(asusrouter.modules.endpoint build_push_request, lines 191 to 204) and reads this answer "
+        "(asusrouter.modules.service.action read_service_result, lines 134 to 168). 1.21.4 sent the same fields to the "
+        "same endpoint as Python's text form, single quotes and the mode last (asusrouter.asusrouter "
+        "async_api_command, lines 519 to 533, and asusrouter.modules.service async_call_service, lines 15 to 79). JSON "
+        "is the form a strict parser and a lenient one can both read, but neither source says which the router has. "
+        "Both versions send some values as numbers, where this server always sends text: unconfirmed too. An answer "
+        "without run_service is a failure to 1.21.4 and mostly a success to 2.0.3, so it is taken for neither. No "
+        "change has ever been sent to a router by this server.",
+        "medium",
+    ),
+    Assumption(
+        "AR-019",
+        "A setting that was taken reads back with its new value through nvram_get within 10 seconds of the change (the "
+        "read-backs come 1, 4, and 10 seconds after it), and one that was not reads back with its old value. The "
+        "read-back shows that the setting was saved, not that the service behind it finished restarting.",
+        "Inferred from the library, which waits 5 seconds or the router's own estimate before it trusts a new state "
+        "(asusrouter 1.21.4, asusrouter.modules.service lines 65 to 70, and 2.0.3, asusrouter.modules.service.action "
+        "lines 150 to 153). For the LEDs, 2.0.3 polls for 3 seconds, because led_val reads blank for a moment "
+        "(asusrouter.modules.led.action lines 32 to 35). Nothing observed confirms it.",
         "low",
     ),
 )

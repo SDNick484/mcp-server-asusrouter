@@ -101,7 +101,8 @@ def _sim(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     """The real server, pointed at a fake router on 127.0.0.1 serving a fixture profile over plain HTTP.
 
     The ASUSROUTER_* connection settings are replaced (and their problems dropped); the rest of the environment
-    (ASUSROUTER_SHOW_WAN_ADDRESSES, ASUSROUTER_SYSTEM_LABEL, MCP_HTTP_*) applies as it does to ``serve``.
+    (ASUSROUTER_SHOW_WAN_ADDRESSES, ASUSROUTER_SYSTEM_LABEL, MCP_HTTP_*) applies as it does to ``serve``. The write
+    tools stay off whatever the environment says: the fake router knows no writes.
     """
     from .sim.fake_router import FakeRouter, SimThread
 
@@ -115,6 +116,8 @@ def _sim(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         username=sim.router.username,
         password=sim.router.password,
         tls_sha256=None,
+        enable_writes=False,
+        enable_disruptive=False,
         allow_insecure_http=True,  # sim only: the fake router speaks plain HTTP on loopback
         problems=tuple(p for p in base.problems if not p.startswith("ASUSROUTER_")),
     )

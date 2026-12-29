@@ -91,9 +91,20 @@ def test_label_is_carried_and_blank_means_default():
     assert load_config({**BASE, "ASUSROUTER_SYSTEM_LABEL": "  "}).system_label == "default"
 
 
-def test_write_flags_are_ignored_in_v1():
-    c = load_config({**BASE, "ASUSROUTER_ENABLE_WRITES": "true", "ASUSROUTER_ENABLE_DISRUPTIVE": "true"})
-    assert not hasattr(c, "enable_writes") and not hasattr(c, "enable_disruptive")
+def test_write_flags_are_off_by_default_and_each_is_its_own():
+    c = load_config(BASE)
+    assert (c.enable_writes, c.enable_disruptive) == (False, False)
+    c = load_config({**BASE, "ASUSROUTER_ENABLE_WRITES": "true"})
+    assert (c.enable_writes, c.enable_disruptive) == (True, False)
+    c = load_config({**BASE, "ASUSROUTER_ENABLE_DISRUPTIVE": "true"})
+    assert (c.enable_writes, c.enable_disruptive) == (False, True)
+    assert c.problems == ()
+
+
+@pytest.mark.parametrize("raw", ["", " ", "0", "false", "no", "off", "ture", "enabled", "2"])
+def test_a_write_flag_that_is_not_plainly_on_is_off(raw):
+    c = load_config({**BASE, "ASUSROUTER_ENABLE_WRITES": raw, "ASUSROUTER_ENABLE_DISRUPTIVE": raw})
+    assert (c.enable_writes, c.enable_disruptive) == (False, False)
     assert c.problems == ()
 
 

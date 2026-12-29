@@ -1,6 +1,6 @@
 # mcp-server-asusrouter: design
 
-Status: draft for owner review, 2026-12-02. Phase 0 spike and phase 1 decisions are complete; nothing is built yet.
+Status: draft for owner review, 2026-12-02. Phase 0 spike and phase 1 decisions are complete; nothing is built yet. (Since then: version 1 is built and had its first hardware pass on 2026-12-04, and the owner released the writes in section 11 on 2026-12-29.)
 
 ## 1. Intent
 
@@ -11,7 +11,7 @@ It has two audiences:
 1. A person asking an assistant ("which devices are on the upstairs node?", "is the mesh healthy?", "is there a firmware update?").
 2. Inventory and monitoring tools that poll it for stable, typed, documented payloads. These are generic consumers; nothing in the server assumes any particular one. They connect over MCP like any other client (over HTTP, with a Cloudflare Access service token on the `read` tier); there is no separate JSON API.
 
-It is read-only in v1. Writes are designed here (section 11) and filed as held issues, not built.
+It is read-only in v1, and by default after it. Writes are designed here (section 11) and are opt-in.
 
 ### Why the server exists rather than a script against the library
 
@@ -123,7 +123,7 @@ Env vars (the env file lands at `/etc/mcp-server-asusrouter/env` on the host, mo
 | `ASUSROUTER_ALLOW_INSECURE_HTTP` | false | Use plain HTTP. Listed as a limitation in `get_status` when on. |
 | `ASUSROUTER_SHOW_WAN_ADDRESSES` | false | Show WAN IP, gateway, DNS, DDNS hostname. |
 | `ASUSROUTER_SYSTEM_LABEL` | `default` | Stable label for this router system, carried in every payload. |
-| `ASUSROUTER_ENABLE_WRITES`, `ASUSROUTER_ENABLE_DISRUPTIVE` | false | v2 only; ignored in v1 builds. |
+| `ASUSROUTER_ENABLE_WRITES`, `ASUSROUTER_ENABLE_DISRUPTIVE` | false | The write tools, and those that reboot something (section 11). The second does nothing without the first. |
 | `MCP_HTTP_BIND`, `MCP_HTTP_PORT`, `MCP_HTTP_PATH` | `127.0.0.1`, `8709`, `/asusrouter/mcp` | HTTP transport, as in the siblings. |
 
 Missing required values do not stop the server, as in the siblings: it starts (stdio or HTTP), and every tool returns `not_configured` with a hint naming the missing variables, never echoing a value. `doctor` exits non-zero in that state. Local stdio use (for example Claude Desktop) is in scope, and the siblings' three-OS stdio smoke job is kept.
@@ -134,7 +134,7 @@ Missing required values do not stop the server, as in the siblings: it starts (s
 
 - Logs in with `POST login.cgi` (`login_authorization` = base64 `user:pass`), keeps the `asus_token` cookie, sends the headers the router requires (User-Agent `asusrouter--DUTUtil-` as the library does, Referer).
 - Exposes `read(endpoint, params)` only. `endpoint` must be in `READ_ENDPOINTS`; for `appGet.cgi` every hook function must be in `READ_HOOKS` and every `nvram_get` key in `READ_NVRAM_KEYS`. Anything else raises before a socket is touched.
-- Has no `apply.cgi`, `applyapp.cgi`, `netool.cgi`, `set_ledg.cgi`, or `get_diag_*` path. In v1 there is no write method on the class at all.
+- Has no `apply.cgi`, `applyapp.cgi`, `netool.cgi`, `set_ledg.cgi`, or `get_diag_*` path. There is no write method on the class at all. With writes enabled, a subclass in `writes.py` adds one (section 11), and only that file names the endpoint.
 - Logs out with `Logout.asp` on shutdown.
 
 v1 read allowlist:
@@ -268,9 +268,9 @@ Logs: endpoint names, durations, counts, error codes. Never bodies.
 - Sim mode (`mcp-server-asusrouter sim`) serves the fixtures; CI's wheel smoke and Alpine smoke tests run against it.
 - CI never talks to a real router. Hardware is covered only by `HARDWARE_VALIDATION.md`.
 
-## 11. v2 writes (designed, held)
+## 11. v2 writes (released, off by default)
 
-Filed as held issues, not built until the owner releases them.
+Released by the owner on 2026-12-29, after the v1 hardware pass. The framework below is built (`writes.py`, `confirm.py`, issue #14). Each tool in the table is its own issue (#15 to #19) and exists once `write_tools/` has its module. Writes have their own hardware checklist, `HARDWARE_VALIDATION_WRITES.md`.
 
 Gates:
 

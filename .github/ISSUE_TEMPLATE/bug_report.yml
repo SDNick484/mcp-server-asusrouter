@@ -7,7 +7,7 @@ body:
       value: |
         If the question is whether a feature works on your router model or firmware, use the **Hardware report** template instead.
 
-        This server is read-only and never logs response bodies, passwords, or tokens. Before pasting, replace anything
+        This server never logs response bodies, passwords, or tokens. Before pasting, replace anything
         that identifies your network (MAC addresses, LAN addresses, your WAN address, device names, SSIDs) with placeholders
         such as `AA:BB:CC:00:00:01`, `192.0.2.10`, and `node-1`.
   - type: textarea

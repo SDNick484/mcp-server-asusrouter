@@ -24,6 +24,7 @@ from typing import Any, Literal, NotRequired, cast
 from mcp.server import MCPServer
 from typing_extensions import TypedDict
 
+from .. import write_tools
 from ..cache import Freshness, combine
 from ..config import Config
 from ..context import AppContext, router_problems
@@ -238,7 +239,9 @@ def _firmware_warnings(
 def _capabilities(config: Config) -> tuple[list[str], list[str]]:
     caps = ["clients", "topology", "wan", "wifi", "firmware"]
     limits = [
-        "read-only: nothing here changes the router",
+        "changes to the router are switched on: the tools that take a confirm_token make them"
+        if write_tools.enabled(config)
+        else "read-only: nothing here changes the router",
         "cpu_percent is the share of CPU time used since the router booted (the router reports running totals), "
         "not the current load",
         "clients behind an unmanaged switch are credited to the router, which is where the router sees them",

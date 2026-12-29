@@ -195,6 +195,33 @@ async def stale(sim_router):
 
 
 @pytest.fixture
+async def write_rig(clock):
+    """A factory: ``await write_rig(nvram={...})`` runs the server with writes enabled against a fake router that can
+    be written to, and returns a ``WriteRig`` (``tests/writedata.py``)."""
+    from contextlib import AsyncExitStack
+
+    from .writedata import start_write_rig
+
+    async with AsyncExitStack() as stack:
+
+        async def start(**kwargs):
+            return await start_write_rig(stack, clock, **kwargs)
+
+        yield start
+
+
+@pytest.fixture
+def probe(monkeypatch):
+    """The tests' own write tools (``tests/writeprobe.py``) in place of the package's."""
+    from asusrouter_mcp import write_tools
+
+    from . import writeprobe
+
+    monkeypatch.setattr(write_tools, "load", lambda: [writeprobe, writeprobe.JOLT_MODULE])
+    return writeprobe
+
+
+@pytest.fixture
 async def tls_server_http_only():
     """The fake router over plain HTTP only, to show an HTTPS config never falls back to it."""
     from asusrouter_mcp.sim.fake_router import FakeRouter

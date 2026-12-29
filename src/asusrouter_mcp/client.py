@@ -2,8 +2,8 @@
 
 Why not the ``asusrouter`` library's connection object: it writes to the router on its own, probes the ping
 and traceroute endpoints on connect, falls back to plain HTTP, and retries logins without bound. This client
-has no write method at all, never falls back, and fails closed. The library is used only to parse what this
-client returns (``parse.py``).
+has no write method at all (``writes.py`` adds one, in a subclass that is built only when the owner enabled writes),
+never falls back, and fails closed. The library is used only to parse what this client returns (``parse.py``).
 
 The exchange (spec section 5.2) matches the library's: ``POST login.cgi`` with the quoted body
 ``login_authorization=<base64 user:pass>`` and the header ``user-agent: asusrouter--DUTUtil-``; success is JSON
@@ -174,7 +174,8 @@ def _is_client_list_stub(endpoint: str, body: str) -> bool:
 
 
 class RouterClient:
-    """Reads from the router through the allowlist. No write method, by design (spec section 11 holds writes).
+    """Reads from the router through the allowlist. No write method, by design: with writes enabled
+    the context builds ``writes.WritingClient`` instead (spec section 11).
 
     ``session_factory``, ``clock``, and ``sleep`` are injectable for tests. The client never sleeps on a
     caller's behalf: while backing off or locked out it refuses at once, so tools can serve stale data instead
@@ -277,9 +278,14 @@ class RouterClient:
             self._session = self._session_factory(self._config)
         return self._session
 
+    @staticmethod
+    def _method(endpoint: str) -> str:
+        """The HTTP method for ``endpoint``. A ``KeyError`` for any other endpoint: this client cannot send there."""
+        return REQUEST_METHODS[endpoint]
+
     async def _send(self, session: aiohttp.ClientSession, endpoint: str, payload: str, token: str | None) -> _Answer:
         """One HTTP exchange. Transport failures become ``_Transport``; HTTP answers are returned as they are."""
-        method = REQUEST_METHODS[endpoint]
+        method = self._method(endpoint)
         url = f"{base_url(self._config)}/{endpoint}"
         headers = {"user-agent": USER_AGENT}
         if token is not None:

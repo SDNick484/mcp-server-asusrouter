@@ -17,8 +17,9 @@ ruff check . && ruff format --check . && mypy src && pytest && python scripts/sy
 That line is the gate: CI runs the same checks. Tests never contact a router; the only live contact is the
 owner's hardware pass.
 
-The rules the code follows (read-only in v1, a request allowlist, the `asusrouter` library imported in one file,
-no secrets anywhere, placeholders only in tracked files, ...) are in [CLAUDE.md](CLAUDE.md).
+The rules the code follows (read-only by default, writes only as named and previewed actions, a request allowlist, the
+`asusrouter` library imported in one file, no secrets anywhere, placeholders only in tracked files, ...) are in
+[CLAUDE.md](CLAUDE.md).
 `remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`, `feedback.py`, and their
 tests are shared with sibling servers and come from
 [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared); change them there, then run
