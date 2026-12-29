@@ -238,6 +238,21 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "low",
     ),
     Assumption(
+        "AR-016",
+        "Firmware that no longer puts the client list in update_clients.asp serves a page there that contains "
+        "httpApi.hookGet and assigns no originData, and answers the appGet.cgi hook get_clientlist, called with no "
+        "argument, with an object under that name from client MAC to record (beside keys that are not MACs, such as "
+        "maclist). Those records carry the same fields with the same meanings as the page's fromNetworkmapd, in "
+        "particular isOnline, isWL, isGN, rssi, curRx, and curTx.",
+        "The asusrouter library's source, not an observation: 1.21.4, asusrouter.modules.endpoint.update_clients "
+        "lines 28 to 48 (the marker, and the hook's object used as fromNetworkmapd), and 2.0.3, "
+        "asusrouter.modules.clients.source and translate (the hook is its only client source, read by the same field "
+        "names). The absence of originData is this server's own condition. The library does not say which firmware "
+        "serves the stub. The captured firmware serves data in the page, and the captures hold no answer from the "
+        "hook, so the simulator's stub page and hook answer (hook_fallback) are synthetic.",
+        "low",
+    ),
+    Assumption(
         "AR-017",
         "The unit in use's own state tells why the WAN is down, as the asusrouter library reads it: wan{n}_state_t "
         "0 initializing, 1 connecting, 2 connected, 3 disconnected, 4 stopped, 5 disabled, 6 stopping; "

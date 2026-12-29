@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Clients are still listed and counted on firmware whose `update_clients.asp` carries no client data: the server recognises that page and reads the same records from the `get_clientlist` hook instead, the one hook added to the read allowlist; nothing changes, and nothing more is requested, where the page has the data. `sim --profile hook_fallback` shows it, from a synthetic fixture (AR-016, unconfirmed on hardware; hardware step 24).
+
 ### Fixed
 
 - `asusrouter_get_status`, `asusrouter_get_topology`, and `asusrouter_list_clients` count online clients by one rule, the one the web UI's Network Map showed on hardware: the client's own record says online, and it is not an AiMesh node. `asusrouter_list_clients` no longer lists AiMesh nodes, and gives `online: null` (listed only when asked for all clients) to a device the router has no record of; topology gains `clients_on_no_listed_node`; status `clients` and topology `client_counts` are `null` when the client list cannot be parsed (#36).

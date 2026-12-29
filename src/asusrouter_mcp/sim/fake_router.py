@@ -45,10 +45,12 @@ from . import PROFILES
 
 USER_AGENT = "asusrouter--DUTUtil-"
 
-# The fixture file holding each source's answer (data.SOURCES names the sources).
+# The fixture file holding each source's answer (data.SOURCES names the sources). A profile without the file does not
+# answer that source: only hook_fallback has hook_clients.json, because the captures hold no answer from that hook.
 FIXTURE_FILES: Mapping[str, str] = {
     "onboarding": "onboarding.txt",
     "update_clients": "update_clients.txt",
+    "hook_clients": "hook_clients.json",
     "port_status": "port_status.json",
     "firmware": "firmware.txt",
     "devicemap": "devicemap.xml",
@@ -59,6 +61,9 @@ FIXTURE_FILES: Mapping[str, str] = {
 }
 
 
+_NOT_IN: Mapping[str, tuple[str, ...]] = {"hook_clients": ("healthy", "stale_node")}
+
+
 def read_profile_file(profile: str, name: str) -> str:
     """One fixture file of a profile, as text (a leading byte order mark kept: the router sends one too)."""
     if profile not in PROFILES:
@@ -67,18 +72,25 @@ def read_profile_file(profile: str, name: str) -> str:
 
 
 def profile_responses(profile: str, sources: Mapping[str, str] | None = None) -> dict[str, str]:
-    """``FakeRouter.responses`` answering every source with ``profile``'s fixtures; ``sources`` replaces single
-    answers by source name (``{"hook_wlan": crafted}``), for tests of what the fixtures do not show."""
+    """``FakeRouter.responses`` answering every source the profile has a fixture for; ``sources`` replaces or adds
+    single answers by source name (``{"hook_wlan": crafted}``), for tests of what the fixtures do not show."""
     from ..allowlist import build_hook
     from ..data import SOURCES  # late: the client's own tests use the fake without the parsers and library
 
-    texts = {name: read_profile_file(profile, file) for name, file in FIXTURE_FILES.items()}
-    unknown = set(sources or {}) - set(texts)
+    unknown = set(sources or {}) - set(FIXTURE_FILES)
     if unknown:
-        raise ValueError(f"unknown source(s) {', '.join(sorted(unknown))}; choose from {', '.join(sorted(texts))}")
+        choices = ", ".join(sorted(FIXTURE_FILES))
+        raise ValueError(f"unknown source(s) {', '.join(sorted(unknown))}; choose from {choices}")
+    texts = {
+        name: read_profile_file(profile, file)
+        for name, file in FIXTURE_FILES.items()
+        if profile not in _NOT_IN.get(name, ())
+    }
     texts.update(sources or {})
     responses: dict[str, str] = {}
     for name, source in SOURCES.items():
+        if name not in texts:
+            continue
         if isinstance(source.request, tuple):
             key = f"{source.endpoint}?{build_hook(source.request)}"
         elif source.request:
@@ -154,7 +166,7 @@ class FakeRouter:
 
     @classmethod
     def with_profile(cls, profile: str, *, sources: Mapping[str, str] | None = None, **knobs: Any) -> FakeRouter:
-        """A fake router answering every source with a fixture profile (``healthy`` or ``stale_node``)."""
+        """A fake router answering every source with a fixture profile (one of ``PROFILES``)."""
         return cls(responses=profile_responses(profile, sources), **knobs)
 
     # -- what a test reads -------------------------------------------------------------------------------

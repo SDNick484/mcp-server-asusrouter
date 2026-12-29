@@ -163,10 +163,12 @@ def _looks_like_login_page(body: str) -> bool:
 
 def _is_client_list_stub(endpoint: str, body: str) -> bool:
     """The client page with no data in it, which the upstream library says newer firmware serves (it loads the list
-    through a hook; asusrouter 1.21.4, ``endpoint/update_clients.py``, ``HOOK_STUB``). Never seen on hardware.
+    through a hook; asusrouter 1.21.4, ``endpoint/update_clients.py``, ``HOOK_STUB``, which 2.x dropped with the page's
+    reader). Never seen on hardware.
 
-    It may be an HTML document, and must not pass for the login page: that would back off every read, not just this
-    one. It goes to the parser, which refuses it (``ParseFailed``). Reading the hook instead is issue #48.
+    It may be an HTML document, and must not pass for the login page: that would back off every read, the hook that has
+    the clients included. It goes to the parser, which tells it from a broken page (``ClientListStub``), and
+    ``data.py`` then reads the hook (ASSUMPTION AR-016).
     """
     return endpoint == "update_clients.asp" and "httpApi.hookGet" in body and "main_login.asp" not in body.lower()
 

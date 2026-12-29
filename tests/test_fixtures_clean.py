@@ -1,7 +1,8 @@
 """The fixture lint: every committed fixture carries placeholders only.
 
-The fixtures are derived from captures of a real home network (``scripts/sanitise_capture.py``), and the repo is
-public. This checks their structure, not a list of real values (which must never be written down here):
+The fixtures are derived from captures of a real home network (``scripts/sanitise_capture.py``), ``hook_fallback``
+through ``healthy``, and the repo is public. This checks their structure, not a list of real values (which must never be
+written down here):
 
 - every MAC is ``AA:BB:CC:00:00:xx`` (either case, with colons or dashes),
 - every IPv4 address is in a documentation range (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), or is
@@ -23,7 +24,17 @@ from pathlib import Path
 import pytest
 
 from asusrouter_mcp.allowlist import SECRET_KEY
-from tests.fixtureset import FILES, FIXTURES, SETS, all_fixture_files, bundle
+from tests.fixtureset import (
+    ALL_SETS,
+    FILES,
+    FIXTURES,
+    HOOK_CLIENTS,
+    HOOK_FALLBACK,
+    all_fixture_files,
+    bundle,
+    files_of,
+    read_fixture,
+)
 
 MAC_RE = re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f:])")
 # Not part of a longer dotted run: firmware versions such as 3.0.0.6.102 are not addresses.
@@ -81,9 +92,21 @@ def non_placeholder_vendor_values(text: str) -> list[str]:
 
 
 def test_every_set_has_every_file():
-    for set_name in SETS:
-        assert sorted(p.name for p in (FIXTURES / set_name).iterdir()) == sorted(FILES)
-    assert sorted(p.name for p in FIXTURES.iterdir()) == sorted(SETS)
+    for set_name in ALL_SETS:
+        assert sorted(p.name for p in (FIXTURES / set_name).iterdir()) == sorted(files_of(set_name))
+    assert sorted(p.name for p in FIXTURES.iterdir()) == sorted(ALL_SETS)
+
+
+def test_the_hook_fallback_set_is_the_healthy_one_with_the_clients_moved_to_the_hook():
+    """It is synthetic, so it may say nothing the capture does not: every other file is the same, the page is a stub,
+    and the hook's object is the healthy page's record map. Regenerating ``healthy`` means rebuilding this set."""
+    for name in set(FILES) - {"update_clients.txt"}:
+        assert read_fixture(HOOK_FALLBACK, name) == read_fixture("healthy", name), name
+    page = read_fixture("healthy", "update_clients.txt")
+    record_map = page.split("fromNetworkmapd : [", 1)[1].split("],\nnmpClient", 1)[0]
+    assert json.loads(read_fixture(HOOK_FALLBACK, HOOK_CLIENTS)) == {"get_clientlist": json.loads(record_map)}
+    stub = read_fixture(HOOK_FALLBACK, "update_clients.txt")
+    assert "Synthetic" in stub and not MAC_RE.search(stub)
 
 
 @pytest.mark.parametrize("path", all_fixture_files(), ids=lambda p: f"{p.parent.name}/{p.name}")
@@ -116,7 +139,7 @@ def test_the_lint_catches_what_it_should():
     ]
 
 
-@pytest.mark.parametrize("set_name", SETS)
+@pytest.mark.parametrize("set_name", ALL_SETS)
 def test_client_names_and_vendors_are_placeholders(set_name):
     records = bundle(set_name).update_clients
     assert any(r.get("vendor") for r in records.values())  # the check below is not vacuous
@@ -128,7 +151,7 @@ def test_client_names_and_vendors_are_placeholders(set_name):
             assert value == "" or CLIENT_PLACEHOLDER.fullmatch(value) or VENDOR_PLACEHOLDER.fullmatch(value), key
 
 
-@pytest.mark.parametrize("set_name", SETS)
+@pytest.mark.parametrize("set_name", ALL_SETS)
 def test_ssids_labels_and_hostnames_are_placeholders(set_name):
     b = bundle(set_name)
     ssids = [v for k, v in b.hook_wlan.items() if k.endswith("_ssid") and v]
@@ -140,10 +163,10 @@ def test_ssids_labels_and_hostnames_are_placeholders(set_name):
     assert b.hook_wan["ddns_hostname_x"] in ("", "router.example.com")
 
 
-@pytest.mark.parametrize("set_name", SETS)
+@pytest.mark.parametrize("set_name", ALL_SETS)
 def test_hook_fixtures_hold_only_allowlisted_keys(set_name):
     from asusrouter_mcp.allowlist import READ_HOOKS, READ_NVRAM_KEYS
 
-    for name in ("hook_main.json", "hook_identity.json", "hook_wan.json", "hook_wlan.json"):
+    for name in (n for n in files_of(set_name) if n.startswith("hook_")):
         keys = set(json.loads((FIXTURES / set_name / name).read_text(encoding="utf-8")))
         assert keys <= READ_NVRAM_KEYS | READ_HOOKS, name

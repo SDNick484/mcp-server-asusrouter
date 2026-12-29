@@ -10,9 +10,10 @@ from typing import get_args
 import pytest
 
 from asusrouter_mcp.allowlist import READ_NVRAM_KEYS, build_hook, check_request
-from asusrouter_mcp.data import GROUP_SOURCES, SOURCES, TTL, Group
+from asusrouter_mcp.data import FALLBACK_SOURCES, GROUP_SOURCES, SOURCES, TTL, Group
+from asusrouter_mcp.errors import ParseFailed
 
-from .fixtureset import SETS, read_fixture
+from .fixtureset import ALL_SETS, HOOK_FALLBACK, SETS, read_fixture
 
 pytestmark = pytest.mark.anyio
 
@@ -37,7 +38,10 @@ def test_group_sources_follow_the_spec():
 
 def test_every_source_is_used_and_every_used_source_exists():
     used = {name for names in GROUP_SOURCES.values() for name in names}
-    assert used == set(SOURCES)
+    # A fallback source belongs to no group: it is read only in place of the source it stands in for.
+    assert dict(FALLBACK_SOURCES) == {"update_clients": "hook_clients"}
+    assert set(FALLBACK_SOURCES) <= used and not set(FALLBACK_SOURCES.values()) & used
+    assert used | set(FALLBACK_SOURCES.values()) == set(SOURCES)
 
 
 @pytest.mark.parametrize("name", sorted(SOURCES))
@@ -104,7 +108,7 @@ async def test_fetch_clients_group_uses_two_sources(sim_router):
     assert data["update_clients"] and data["onboarding"]["nodes"]
 
 
-@pytest.mark.parametrize("profile", ["healthy", "stale_node"])
+@pytest.mark.parametrize("profile", ALL_SETS)
 @pytest.mark.parametrize("group", GROUPS)
 async def test_every_group_fetches_from_both_profiles(sim_router, profile, group):
     sim = await sim_router(profile)
@@ -112,6 +116,96 @@ async def test_every_group_fetches_from_both_profiles(sim_router, profile, group
     assert set(data) == set(GROUP_SOURCES[group])
     assert all(isinstance(value, dict) for value in data.values())
     assert not fresh.stale
+
+
+# --- the client list from the hook, when the page is a stub (ASSUMPTION AR-016) ---------------------------------------
+
+CLIENT_HOOK = "hook=get_clientlist()"
+
+
+def sent(sim, since: int = 0) -> list[str]:
+    """What the fake router was asked, login left out: the endpoint, with the hook call for the client list hook."""
+    return [
+        f"{r.endpoint}?{r.payload}" if r.payload == CLIENT_HOOK else r.endpoint
+        for r in sim.router.requests[since:]
+        if r.endpoint != "login.cgi"
+    ]
+
+
+@pytest.mark.parametrize("profile", SETS)
+async def test_a_page_with_data_costs_exactly_the_requests_it_always_did(sim_router, profile):
+    """The hook is never asked while the page carries data: not on the first read, and not on a refresh."""
+    sim = await sim_router(profile)
+    for group in GROUPS:
+        await sim.data.fetch(group)
+    assert sent(sim) == [
+        "ajax_onboarding.asp",
+        "update_clients.asp",
+        "appGet.cgi",  # hook_main, hook_identity, and hook_wan
+        "appGet.cgi",
+        "appGet.cgi",
+        "ajax_status.xml",
+        "get_port_status.cgi",
+        "appGet.cgi",  # hook_wlan
+        "detect_firmware.asp",
+    ]
+    assert not [r for r in sim.router.requests if "clientlist" in r.payload]
+    asked = len(sim.router.requests)
+    sim.clock.advance(31)
+    await sim.data.fetch("clients")
+    assert sent(sim, asked) == ["ajax_onboarding.asp", "update_clients.asp"]
+
+
+async def test_a_stub_page_falls_back_to_the_hook_once_and_later_reads_skip_the_page(sim_router):
+    sim = await sim_router(HOOK_FALLBACK)
+    data, fresh = await sim.data.fetch("clients")
+    assert not fresh.stale and set(data) == {"onboarding", "update_clients"}  # under the name the tools read
+    expected, _ = await (await sim_router("healthy")).data.fetch("clients")
+    assert data == expected
+    assert sent(sim) == ["ajax_onboarding.asp", "update_clients.asp", f"appGet.cgi?{CLIENT_HOOK}"]
+
+    for _ in range(2):
+        asked = len(sim.router.requests)
+        sim.clock.advance(31)
+        again, fresh = await sim.data.fetch("clients")
+        assert again == expected and not fresh.stale
+        assert sent(sim, asked) == ["ajax_onboarding.asp", f"appGet.cgi?{CLIENT_HOOK}"]
+
+
+async def test_the_router_gone_after_a_fallback_serves_the_last_good_clients(sim_router):
+    sim = await sim_router(HOOK_FALLBACK)
+    first, _ = await sim.data.fetch("clients")
+    sim.clock.advance(31)
+    await sim.router.stop()
+    data, fresh = await sim.data.fetch("clients")
+    assert data == first
+    assert fresh.stale and fresh.stale_reason == "unreachable" and fresh.age_seconds == 31.0
+
+
+async def test_a_hook_that_stops_answering_with_clients_serves_the_last_good_ones(sim_router):
+    sim = await sim_router(HOOK_FALLBACK)
+    first, _ = await sim.data.fetch("clients")
+    sim.router.responses[f"appGet.cgi?{CLIENT_HOOK}"] = "{}"
+    sim.clock.advance(31)
+    data, fresh = await sim.data.fetch("clients")
+    assert data == first and fresh.stale and fresh.stale_reason == "parse_failed"
+
+
+async def test_a_stub_with_no_client_list_in_the_hook_is_a_parse_failure_of_the_hook(sim_router):
+    sim = await sim_router(HOOK_FALLBACK, sources={"hook_clients": "{}"})
+    for _ in range(2):  # the stub is remembered although the hook failed: the second read asks the hook only
+        with pytest.raises(ParseFailed) as e:
+            await sim.data.fetch("clients")
+        assert e.value.detail == {"endpoint": "appGet.cgi"}
+    assert sent(sim).count("update_clients.asp") == 1 and sent(sim).count(f"appGet.cgi?{CLIENT_HOOK}") == 2
+
+
+async def test_a_broken_client_page_is_not_a_reason_to_ask_the_hook(sim_router):
+    sim = await sim_router(HOOK_FALLBACK, sources={"update_clients": "originData = {"})
+    with pytest.raises(ParseFailed) as e:
+        await sim.data.fetch("clients")
+    assert e.value.detail == {"endpoint": "update_clients.asp"}
+    assert sent(sim) == ["ajax_onboarding.asp", "update_clients.asp"]
 
 
 async def test_a_source_shared_by_groups_is_read_once_within_its_ttl(sim_router):

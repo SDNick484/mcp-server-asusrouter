@@ -143,13 +143,15 @@ v1 read allowlist:
 |---|---|
 | `login.cgi`, `Logout.asp` | session |
 | `ajax_onboarding.asp` | AiMesh nodes (`get_cfg_clientlist`), per-node clients (`get_allclientlist`, `get_wiredclientlist`, `get_wclientlist`) |
-| `update_clients.asp` | client records (`fromNetworkmapd`) |
+| `update_clients.asp` | client records (`fromNetworkmapd`), unless the page is a stub (below) |
 | `get_port_status.cgi` with `node_mac=all` | per-node port links and labels |
 | `detect_firmware.asp` | firmware update state |
 | `ajax_status.xml` | boot time, WAN link summary (devicemap) |
 | `appGet.cgi` | hooks below |
 
-`READ_HOOKS`: `nvram_get`, `cpu_usage`, `memory_usage`, `netdev`, `get_wan_unit`. Uptime comes from devicemap's boot time, not a hook. `READ_NVRAM_KEYS`: identity (`productid`, `firmver`, `buildno`, `extendno`, `label_mac`, `lan_hwaddr`, `odmpid`), WAN keys from the library's WAN map, radio keys per `wl{n}` and `wl{n}.{m}` (`nband`, `radio`, `ssid`, `channel`, `chanspec`, `bw`, `closed`, `auth_mode_x`, `crypto`, `bss_enabled`, `lanaccess`, `expire`), and `wl_ifnames`. Exact lists are the builder's to finalise from the library's maps, subject to the deny rule.
+`READ_HOOKS`: `nvram_get`, `cpu_usage`, `memory_usage`, `netdev`, `get_wan_unit`, `get_clientlist`. Uptime comes from devicemap's boot time, not a hook. `READ_NVRAM_KEYS`: identity (`productid`, `firmver`, `buildno`, `extendno`, `label_mac`, `lan_hwaddr`, `odmpid`), WAN keys from the library's WAN map, radio keys per `wl{n}` and `wl{n}.{m}` (`nband`, `radio`, `ssid`, `channel`, `chanspec`, `bw`, `closed`, `auth_mode_x`, `crypto`, `bss_enabled`, `lanaccess`, `expire`), and `wl_ifnames`. Exact lists are the builder's to finalise from the library's maps, subject to the deny rule.
+
+`get_clientlist` is there for one case: the upstream library says newer firmware serves an `update_clients.asp` with no client data in it (a stub whose page loads the list through this hook), which would otherwise leave the server with no client records at all (AR-016, never seen on hardware). It is asked for only after the page has answered with the stub, never beside a page that carries data, and it takes no argument: `check_request` refuses one. The library's companion hook for clients seen in the past, `get_clientlist_from_json_database`, is not on the list, because no tool uses it.
 
 Deny rule, enforced by a test over the allowlist and at runtime in `parse.py`: any key matching `(?i)(psk|passwd|password|_key$|radius_key|secret|token|cookie|wpa_|serial_no|http_username)` is never requested, and is dropped from any parsed response before it reaches the cache.
 
@@ -171,7 +173,7 @@ Cache, per data group, with single-flight (concurrent calls share one in-flight 
 
 | Group | TTL | Sources |
 |---|---|---|
-| clients | 30 s | onboarding, update_clients |
+| clients | 30 s | onboarding, update_clients (the `get_clientlist` hook in its place once the page has answered with a stub, 5.2) |
 | status | 30 s | cpu/memory/netdev/uptime hooks, devicemap, onboarding node summary |
 | wan | 30 s | WAN hooks, devicemap |
 | topology | 60 s | onboarding, port status |
@@ -256,6 +258,7 @@ Logs: endpoint names, durations, counts, error codes. Never bodies.
 ## 10. Testing
 
 - Fixtures: sanitised from the phase 0 captures as two sets, `healthy` and `stale_node`, by `scripts/sanitise_capture.py` (consistent MAC and IP mapping across files, placeholders for names, SSIDs, aliases, serials; secrets removed). Both sets cover every v1 endpoint, including `get_port_status.cgi` and `detect_firmware.asp`. The raw captures live outside the repo in a private (0700) directory, already stripped of secret values, and the script takes that directory as an argument. The builder runs the script and reads its output; the fixture lint test gates it, and the owner reviews the fixtures in the PR. Raw captures never enter the repo and are deleted once the fixtures are merged.
+- A third set, `hook_fallback`, is synthetic: `healthy` with a stub for `update_clients.asp` and its client records as the `get_clientlist` hook's answer (AR-016). A test holds it to `healthy`.
 - A fixture lint test fails on any MAC outside `AA:BB:CC:00:00:xx`, any IPv4 outside `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, and any secret-shaped key.
 - Parser and payload tests over both fixture sets; the stale-node evidence must fire on `stale_node` and stay empty on `healthy`.
 - Contract tests: JSON schema of every tool output snapshotted; a diff fails until the snapshot is updated deliberately.

@@ -6,8 +6,8 @@ read-only capture of one ZenWiFi BT8 router with one ZenWiFi BD5 node, replayed 
 how each one is confirmed or overturned against a real router.
 
 **Where it stands.** The first pass ran on 2026-12-04 on that same pair of devices. Steps 1 to 4, 6 to 9, 13 to 16, 18,
-and 20 have run. Step 10 was started and not finished. Steps 11, 12, 17, and 19 have not run, and steps 5 and 21 to 23
-are deferred. [Results](#results) has the outcome for each id, and each step that ran has a dated Result under it.
+and 20 have run. Step 10 was started and not finished. Steps 11, 12, 17, and 19 have not run, steps 5 and 21 to 23 are
+deferred, and step 24 was added after the pass. [Results](#results) has the outcome for each id, and each step that ran has a dated Result under it.
 
 It is run by a person at the router together with an assistant, one step at a time. Each step stands alone: it says
 which ids it verifies, what to do, what to compare it with in the router's web UI, what result confirms the claim, what
@@ -98,10 +98,11 @@ report, and if it contradicts what the code does, file an issue; if code depends
 | AR-013 | 7 |
 | AR-014 | 8 |
 | AR-015 | 3, 5 |
+| AR-016 | 24 |
 | AR-017 | 18, 19 |
 
 Not tied to an AR id: steps 1, 2, 6, and 16. Deferred: 21, 22, and 23 (and 5 when there is no wireless backhaul
-node). Needing a physical action: 10, 11, 12, and 19 (19 is a service interruption).
+node, and the stub half of 24 unless the firmware serves one). Needing a physical action: 10, 11, 12, and 19 (19 is a service interruption).
 
 ## Results
 
@@ -126,6 +127,7 @@ the router's web UI, read in the owner's logged-in browser session. Nothing was 
 | AR-013 | 7 | `hardware-verified` | The hidden and visible networks matched. Interface names were not checked. |
 | AR-014 | 8 | `simulator-only` | Channel, width, and clients per band matched. Guest expiry and LAN access could not be checked. |
 | AR-015 | 3, 5 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 3. Step 5 needs a wireless backhaul. |
+| AR-016 | 24 | `simulator-only` | Added after the pass. Step 24 has not run. |
 | AR-017 | 18, 19 | `simulator-only` | Added after the pass. A reading on 2026-12-22 is under step 18. Step 19 has not run. |
 
 Found outside the registry: the client counts of the three tools disagree with each other and, for two of them, with
@@ -758,3 +760,80 @@ reported `offline`, or a stale node reported as up to date.
 this is its offline-node half, recorded with step 20.
 
 **Result (2026-12-04):** not run. Deferred: no node was stuck.
+
+### Step 24: The client list hook against the client page
+
+**Verifies:** AR-016.
+
+**Kind:** run now for the comparison; deferred for the stub itself, unless this firmware serves one. It sends the router
+two reads the server is allowed to make and changes nothing.
+
+**Do:** On the server's host, save this as `compare_clients.py`. It logs in as the server does, reads
+`update_clients.asp` and the `get_clientlist` hook one after the other, logs out, and prints counts and field names
+only, never a MAC, a name, or an address.
+
+```python
+import asyncio
+import re
+
+from asusrouter_mcp.client import RouterClient
+from asusrouter_mcp.config import load_config
+from asusrouter_mcp.errors import RouterError
+from asusrouter_mcp.parse import parse_clientlist_hook, parse_update_clients
+
+
+async def main():
+    client = RouterClient(load_config())
+    try:
+        page = await client.read("update_clients.asp")
+        hook = await client.read_hook([("get_clientlist", "")])
+    finally:
+        await client.close()
+    assigned = bool(re.search(r"\boriginData\s*=", page))
+    print("page: marker", "httpApi.hookGet" in page, "| assigns originData", assigned, "| length", len(page))
+    found = {}
+    for name, parse, body in (("page", parse_update_clients, page), ("hook", parse_clientlist_hook, hook)):
+        try:
+            found[name] = parse(body)
+            print(f"{name}: {len(found[name])} records")
+        except RouterError as err:
+            print(f"{name}: {type(err).__name__}")
+    for name, records in found.items():
+        fields = {field for record in records.values() for field in record}
+        needed = {"isOnline", "isWL", "isGN", "rssi", "curRx", "curTx"}
+        print(f"{name}: {len(fields)} fields, missing {sorted(needed - fields)}")
+    if len(found) < 2:
+        return
+    a, b = found["page"], found["hook"]
+    print("only in page:", len(a.keys() - b.keys()), "| only in hook:", len(b.keys() - a.keys()))
+    both = a.keys() & b.keys()
+    print("records with different fields:", sum(a[mac].keys() != b[mac].keys() for mac in both))
+    different = {}
+    for mac in both:
+        for field in a[mac].keys() & b[mac].keys():
+            if a[mac][field] != b[mac][field]:
+                different[field] = different.get(field, 0) + 1
+    print("fields whose values differ, and in how many records:", different)
+
+
+asyncio.run(main())
+```
+
+Run it with the server's virtualenv and settings, the way the README runs `doctor` on the server's host, with
+`python compare_clients.py` in place of `python -m asusrouter_mcp doctor`. If the page is a stub (`page:
+ClientListStub`), also call `asusrouter_list_clients` and compare it with the web UI's client list, as in step 9.
+
+**Confirms:** With data in the page: both sides have records, the same MACs (one or two may come or go between the two
+reads), no record has different fields, nothing is missing, and only values that move from one second to the next differ
+(`rssi`, `curRx`, `curTx`, and the like), not `isWL` or `isGN`. That confirms the hook half only. With a stub: the page
+line says marker `True` and assigns originData `False`, the hook has records with nothing missing, and
+`asusrouter_list_clients` matches the web UI's list.
+
+**Contradicts:** The hook has no records (`hook: ParseFailed`, or the script stops with an error naming `appGet.cgi`), a
+field is missing or named differently, or `isOnline`, `isWL`, or `isGN` disagree across many records. Or the page
+carries no data and is not recognised (`page: ParseFailed`): note the two values on the page line, since a stub that
+also assigns `originData` is one the server refuses today.
+
+**Record:** AR-016: `hardware-contradicted` if either half fails, with the marker, field, or shape that was different in
+the `note`. `hardware-verified` only once a stub has been seen; until then the claim stays `simulator-only`, with what
+the comparison showed in the `note`.
