@@ -5,7 +5,8 @@
 ### Added
 
 - Clients are still listed and counted on firmware whose `update_clients.asp` carries no client data: the server recognises that page and reads the same records from the `get_clientlist` hook instead, the one hook added to the read allowlist; nothing changes, and nothing more is requested, where the page has the data. `sim --profile hook_fallback` shows it, from a synthetic fixture (AR-016, unconfirmed on hardware; hardware step 24).
-- The write framework, off by default: with `ASUSROUTER_ENABLE_WRITES=true` (and `ASUSROUTER_ENABLE_DISRUPTIVE=true` for reboots) write tools are registered, each one a named action with a fixed template that is previewed from a fresh read, confirmed with a single-use token good for two minutes, sent once, and read back. No write tool is built yet, so nothing changes for a running server; `HARDWARE_VALIDATION_WRITES.md` is the checklist for them (#14).
+- The write framework, off by default: with `ASUSROUTER_ENABLE_WRITES=true` (and `ASUSROUTER_ENABLE_DISRUPTIVE=true` for reboots) write tools are registered, each one a named action with a fixed template that is previewed from a fresh read, confirmed with a single-use token good for two minutes, sent once, and read back. `HARDWARE_VALIDATION_WRITES.md` is the checklist for them (#14).
+- `asusrouter_set_client_block` (writes on, tier `everyday`) blocks or unblocks one client's internet access by MAC through the router's parental control rules, leaving every other rule and every schedule as it was (AR-020, unconfirmed on hardware; its write step is in `HARDWARE_VALIDATION_WRITES.md`) (#15).
 
 ### Fixed
 

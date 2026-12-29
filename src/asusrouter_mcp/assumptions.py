@@ -298,6 +298,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "(asusrouter.modules.led.action lines 32 to 35). Nothing observed confirms it.",
         "low",
     ),
+    Assumption(
+        "AR-020",
+        "One client's internet access is blocked by its entry in the parental control rules: MULTIFILTER_MAC, "
+        "MULTIFILTER_DEVICENAME, MULTIFILTER_ENABLE, and MULTIFILTER_MACFILTER_DAYTIME_V2, parallel lists joined "
+        "with > (nvram_get may answer > and < as &#62 and &#60), where ENABLE 2 blocks at all times, 0 keeps the "
+        "entry and does nothing, and 1 follows the schedule. A block is in force only while MULTIFILTER_ALL is 1, and "
+        "MULTIFILTER_BLOCK_ALL 1 blocks every device. The four lists, with MULTIFILTER_ALL when it has to be switched "
+        "on, can be saved in one request that runs restart_firewall, and the router then reads them back as sent. It "
+        "takes at least 16 entries and 128 schedule windows in all.",
+        "The asusrouter library's source, not an observation. 2.0.3: the keys, the list form, and the master switch "
+        "(asusrouter.modules.parental_control.schedule.source lines 31 to 37 and 173 to 190), the types "
+        "(asusrouter.modules.common.parental_control lines 26 to 28), the &#60 and &#62 encoding "
+        "(asusrouter.tools.readers.nvram_list), restart_firewall, keeping an entry's name and schedule when only its "
+        "type changes, a new entry appended with the MAC as its name, the default schedule, and the limits of 16 and "
+        "128 (asusrouter.modules.parental_control.schedule.action and timemap). 1.21.4 reads and writes the same four "
+        "keys, types, and service (asusrouter.modules.parental_control). Neither says in so many words that a block "
+        "needs MULTIFILTER_ALL 1: it is inferred from 2.0.3 calling it the rules engine's master and the internet "
+        "mode master-gated. Both send the switch on its own, never with the lists. The limits are the library's "
+        "fallback, not this router's own. No rule or switch has been read from or written to a router by this server.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)

@@ -30,6 +30,7 @@ pytestmark = pytest.mark.anyio
 # Every write tool, in the order tools/list gives them. One name per line, under its comment.
 WRITE_TOOLS: tuple[str, ...] = (
     # block or unblock a client
+    "asusrouter_set_client_block",
     # guest network on or off
     # LEDs on or off
     # port forward add or remove
@@ -43,6 +44,22 @@ DISRUPTIVE_TOOLS: tuple[str, ...] = ()
 # router can be asked to do shows in review on its own line.
 TEMPLATES: dict[str, tuple[str, str | None, tuple[str, ...]]] = {
     # block or unblock a client
+    "clients.set_rules": (
+        "apply",
+        "restart_firewall",
+        ("MULTIFILTER_DEVICENAME", "MULTIFILTER_ENABLE", "MULTIFILTER_MAC", "MULTIFILTER_MACFILTER_DAYTIME_V2"),
+    ),
+    "clients.set_rules_and_enable": (
+        "apply",
+        "restart_firewall",
+        (
+            "MULTIFILTER_ALL",
+            "MULTIFILTER_DEVICENAME",
+            "MULTIFILTER_ENABLE",
+            "MULTIFILTER_MAC",
+            "MULTIFILTER_MACFILTER_DAYTIME_V2",
+        ),
+    ),
     # guest network on or off
     # LEDs on or off
     # port forward add or remove

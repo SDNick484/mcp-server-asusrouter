@@ -799,6 +799,7 @@ client's internet access, guest networks, LEDs, port forwards, and reboots.
 
 | Tool | What it changes | Tier | Reboot |
 |---|---|---|---|
+| `asusrouter_set_client_block` | One client's internet access, blocked or not | `everyday` | no |
 
 Every write tool works the same way:
 
@@ -828,6 +829,31 @@ been sent, the answer is one of the statuses above. The simulator (`sim`) has no
 <!-- Each write tool adds "### <tool name>" under its own comment: what it changes, its arguments, and an example. -->
 
 <!-- block or unblock a client -->
+
+### asusrouter_set_client_block
+
+Cuts off one client's internet access, or gives it back. The client is meant to stay on the Wi-Fi or the cable and
+keep reaching the LAN. Arguments: `mac` (from `asusrouter_list_clients`; dashes and lower case are fine), `blocked` (`true` or
+`false`), and `confirm_token`.
+
+It works on the router's parental control rules and changes only the named client's entry. Every other entry is sent back as it was read. The preview shows the clients that are blocked now,
+whether parental control and the block-all switch are on, and the whole lists it will send. It refuses when:
+
+- the client has a schedule, or a rule of a kind it does not know (change it in the web UI);
+- parental control is off and other clients have rules that switching it on would start to enforce. With no such rule, a
+  block switches it on and the preview says so;
+- the router's lists cannot be read, or cannot be sent back unchanged (a name with an apostrophe, say), or are full;
+- the MAC is the router or an AiMesh node, or is neither in the client list nor in the rules.
+
+An unblock keeps the entry, switched off. A new entry is named after the MAC. A block is by MAC address, so a device
+that changes its (private) MAC is a different client. What the router does with all of this is
+[not yet confirmed](#what-is-not-yet-confirmed) (AR-020).
+
+```json
+{"status": "preview", "current": {"client": "AA:BB:CC:00:00:56", "name": "client-75", "internet_access": "allowed",
+ "blocked_clients": [], "parental_control": "on", "block_all": "off"},
+ "changes": [{"setting": "internet access of AA:BB:CC:00:00:56", "before": "allowed", "after": "blocked"}]}
+```
 
 <!-- guest network on or off -->
 
@@ -979,6 +1005,7 @@ library's source and a synthetic fixture alone.
 | AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low | `simulator-only` |
 | AR-016 | Where `update_clients.asp` carries no client data, the page contains `httpApi.hookGet` and no `originData`, and the `get_clientlist` hook answers with the same records and fields. | low | `simulator-only` |
 | AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low | `simulator-only` |
+| AR-020 | One client is blocked by its entry (type 2) in the router's parental control lists while the master switch is on, and the lists can be saved together with `restart_firewall`. | low | `simulator-only` |
 | AR-018 | A change is one request whose body is compact JSON with every value as text, and the router's answer names the service it accepted. | medium | `simulator-only` |
 | AR-019 | A setting that was taken reads back with its new value within 10 seconds, and one that was not with its old value. | low | `simulator-only` |
 
