@@ -32,6 +32,7 @@ MODULES: Final[tuple[str, ...]] = (
     # LEDs on or off
     "led",
     # port forward add or remove
+    "port_forward",
     # reboot the router or one node
 )
 

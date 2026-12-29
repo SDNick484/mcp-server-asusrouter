@@ -36,6 +36,7 @@ WRITE_TOOLS: tuple[str, ...] = (
     # LEDs on or off
     "asusrouter_set_leds",
     # port forward add or remove
+    "asusrouter_set_port_forward",
     # reboot the router or one node
 )
 
@@ -71,6 +72,7 @@ TEMPLATES: dict[str, tuple[str, str | None, tuple[str, ...]]] = {
     # LEDs on or off
     "leds.set": ("apply", "start_ctrl_led", ("led_val",)),
     # port forward add or remove
+    "port_forward.set": ("apply", "restart_firewall", ("vts_rulelist",)),
     # reboot the router or one node
 }
 

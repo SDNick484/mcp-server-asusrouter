@@ -356,6 +356,29 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "AiMesh list carried led_val 1 in both entries. No LED change has been seen.",
         "low",
     ),
+    Assumption(
+        "AR-026",
+        "The primary WAN's port forwards are one nvram text, vts_rulelist: one <name>external>ip>internal>protocol>"
+        "source row per rule, with TCP, UDP, BOTH, or OTHER as the protocol, one range written low:high, several "
+        "external entries separated by commas, an empty internal port meaning the same port numbers, and an empty "
+        "source meaning anyone. nvram_get may spell < and > as &#60 and &#62. Saving the whole text back and running "
+        "restart_firewall puts exactly those rules into effect while vts_enable_x is 1, and none while it is 0. "
+        "lan_ipaddr and lan_netmask are the router's own address and the mask of its main LAN.",
+        "The asusrouter library's source, not an observation. 2.0.3: the keys, including vts1_rulelist for the second "
+        "WAN, which this server leaves alone, and lan_ipaddr (asusrouter.modules.nvram.enums lines 120 and 152 to "
+        "155); the columns, the protocols, and a row with no trailing separator after the source "
+        "(asusrouter.modules.port_forwarding.source lines 35 to 43 and 178 to 200); restart_firewall with the whole "
+        "list (port_forwarding.action lines 222 to 260); both spellings of the separators "
+        "(asusrouter.tools.readers.nvram_list lines 9 to 15). 1.21.4 writes a row with one more, empty, column "
+        "(asusrouter.tools.legacy lines 11 to 46) and reads older rows that lack trailing empty ones "
+        "(asusrouter.modules.endpoint.hook lines 376 to 409). This server writes a new row the 2.0.3 way and keeps "
+        "the others as they are. Neither version says that a range is written low:high, that commas separate entries, "
+        "what an empty internal port or source does, or names lan_netmask: those come from general knowledge of "
+        "ASUSWRT. 2.0.3 also drops the bytes 0 to 9 from any answer before reading it (asusrouter.tools.readers.raw "
+        "lines 16 and 62), so one stored in a rule name would not survive a rewrite. No rule list has been "
+        "captured from a router.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)
