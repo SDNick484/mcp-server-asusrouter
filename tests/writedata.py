@@ -12,7 +12,6 @@ nvram: it answers a read of keys it holds, and a write saves the fields it is se
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 import urllib.parse
@@ -67,7 +66,7 @@ class WritableRouter(FakeRouter):
         response = await super()._handle(request)  # records the request, and checks the session
         if endpoint != WRITE_ENDPOINT or response.status != 404:
             return response
-        fields = ast.literal_eval(payload)
+        fields = json.loads(payload)
         self.writes.append(fields)
         if self.on_write is not None:
             self.on_write(fields)

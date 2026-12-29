@@ -979,7 +979,7 @@ library's source and a synthetic fixture alone.
 | AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low | `simulator-only` |
 | AR-016 | Where `update_clients.asp` carries no client data, the page contains `httpApi.hookGet` and no `originData`, and the `get_clientlist` hook answers with the same records and fields. | low | `simulator-only` |
 | AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low | `simulator-only` |
-| AR-018 | A change is one request in the form version 1.21.4 of the library sends (2.0.3 sends the same fields as JSON), and the router's answer names the service it accepted. | medium | `simulator-only` |
+| AR-018 | A change is one request whose body is compact JSON with every value as text, and the router's answer names the service it accepted. | medium | `simulator-only` |
 | AR-019 | A setting that was taken reads back with its new value within 10 seconds, and one that was not with its old value. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id a read relies on, read-only, saying what to

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
 import logging
@@ -12,7 +11,7 @@ import sys
 from dataclasses import replace
 
 import pytest
-from asusrouter.modules.endpoint import AREndpoint, get_endpoint_request_type
+from asusrouter.modules.endpoint import AREndpoint, build_push_request, get_endpoint_request_type
 from asusrouter.modules.service.action import build_service_request
 from mcp import Client
 
@@ -50,7 +49,7 @@ TOOL = writeprobe.TOOL
 JOLT = writeprobe.JOLT_TOOL
 MAC = "AA:BB:CC:00:00:02"
 OFF_STATE = {"probe_val": "0"}
-SENT = {"rc_service": "start_probe", "probe_note": "0", "probe_val": "1", "action_mode": "apply"}
+SENT = {"action_mode": "apply", "rc_service": "start_probe", "probe_note": "0", "probe_val": "1"}
 
 
 async def names(env) -> list[str]:
@@ -155,28 +154,31 @@ def allow(*actions: WriteAction, disruptive: bool = False) -> WriteAllowlist:
     return WriteAllowlist(actions, disruptive=disruptive)
 
 
-def test_the_request_is_the_template_in_the_form_of_the_librarys_1_21_4():
-    # ASSUMPTION AR-018: asusrouter 1.21.4 sends str(commands), service first and the mode last (modules/service.py).
-    # A literal, because the version installed now has no such function.
-    body = allow(writeprobe.SET).build(writeprobe.SET, {"probe_val": "1"})
-    assert body == str(SENT)
-    assert list(SENT)[0] == "rc_service" and list(SENT)[-1] == "action_mode"
+def test_the_request_is_the_template_as_compact_json():
+    # ASSUMPTION AR-018: the mode, the service, then the fields, every value as text.
+    writes_ = allow(writeprobe.SET)
+    body = writes_.build(writeprobe.SET, {"probe_val": "1"})
+    assert body == '{"action_mode":"apply","rc_service":"start_probe","probe_note":"0","probe_val":"1"}'
+    checked = {"action_mode": "apply", "rc_service": "start_probe"}
+    checked |= writes_.fields(writeprobe.SET, {"probe_val": "1"})
+    assert body == json.dumps(checked, separators=(",", ":")) and json.loads(body) == checked == SENT
 
 
-def test_the_endpoint_the_method_and_the_fields_are_the_installed_librarys():
-    # ASSUMPTION AR-018: 2.0.3 writes the body as JSON, so only what it says is compared here, not how it is written.
+def test_the_endpoint_the_method_and_the_body_are_the_installed_librarys():
+    # ASSUMPTION AR-018: read from 2.0.3. A version that sends something else fails here.
     assert writes.WRITE_ENDPOINT == AREndpoint.PUSH_DATA.value == WRITE_ENDPOINT
     method = get_endpoint_request_type(AREndpoint.PUSH_DATA).value.upper()
     assert method == WritingClient._method(WRITE_ENDPOINT) == "POST"
     arguments = {k: v for k, v in SENT.items() if k not in ("rc_service", "action_mode")}
-    theirs = json.loads(build_service_request(SENT["rc_service"], arguments=arguments))
-    ours = ast.literal_eval(allow(writeprobe.SET).build(writeprobe.SET, {"probe_val": "1"}))
-    assert ours == theirs == SENT
+    theirs = build_service_request(SENT["rc_service"], arguments=arguments)
+    assert allow(writeprobe.SET).build(writeprobe.SET, {"probe_val": "1"}) == theirs
+    jolt = allow(writeprobe.JOLT, disruptive=True).build(writeprobe.JOLT, {"probe_list": MAC})
+    assert jolt == build_push_request("probe_jolt", {"probe_list": MAC})
 
 
 def test_a_mode_without_a_service_sends_no_service():
     body = allow(writeprobe.JOLT, disruptive=True).build(writeprobe.JOLT, {"probe_list": MAC})
-    assert body == str({"probe_list": MAC, "action_mode": "probe_jolt"})
+    assert body == json.dumps({"action_mode": "probe_jolt", "probe_list": MAC}, separators=(",", ":"))
 
 
 @pytest.mark.parametrize(
@@ -343,7 +345,7 @@ async def test_confirming_sends_the_previewed_request_once_and_reads_back(probe,
     assert "confirm_token" not in done
     assert rig.router.writes == [SENT]
     sent = [r for r in rig.router.requests if r.endpoint == WRITE_ENDPOINT]
-    assert len(sent) == 1 and sent[0].method == "POST" and sent[0].payload == str(SENT)
+    assert len(sent) == 1 and sent[0].method == "POST" and sent[0].payload == json.dumps(SENT, separators=(",", ":"))
     # The order: preview read, confirm re-read, the write, the read-back. On one session.
     assert rig.router.endpoints == ["login.cgi", "appGet.cgi", "appGet.cgi", WRITE_ENDPOINT, "appGet.cgi"]
 
@@ -484,8 +486,19 @@ async def test_a_slow_change_is_seen_by_a_later_read_back(probe, write_rig):
     [
         ({"run_service": "start_probe"}, True),
         ({"run_service": "something_else"}, False),
+        ({"run_service": ";start_probe;"}, True),  # 2.0.3 ignores the outer separators
+        ({"run_service": "start_probe", "modify": "0"}, True),  # taken, and the value was already so
+        ({"run_service": "start_probe;start_other"}, False),
         ({"modify": "0"}, False),
+        ({"modify": 0, "run_service": ""}, False),
+        ({"modify": False}, False),
         ({"error_status": "9"}, False),
+        ("<html><script>top.location.href='/Main_Login.asp';</script></html>", False),
+        # No service named, and no plain no: the two versions of the library disagree, so this says neither.
+        ({"modify": "1"}, None),
+        ({"run_service": ""}, None),
+        ({"run_service": None}, None),
+        ({"id": "7"}, None),
         ("not json", None),
         ("[]", None),
     ],
@@ -500,9 +513,25 @@ async def test_the_read_back_decides_not_the_answer(probe, write_rig, caplog, an
 
 async def test_a_refusal_is_said_to_be_one(probe, write_rig):
     rig = await write_rig(nvram=OFF_STATE)
-    rig.router.saves, rig.router.answer = False, {"run_service": ""}
+    rig.router.saves, rig.router.answer = False, {"modify": "0"}
     done = await rig.confirm(TOOL, on=True)
     assert done["status"] == "not_applied" and "refused" in done["message"]
+
+
+@pytest.mark.parametrize("answer", [{"modify": "1"}, {"run_service": ""}, {"id": "7"}, "not json"])
+async def test_an_answer_that_says_neither_is_not_called_a_refusal(probe, write_rig, answer):
+    rig = await write_rig(nvram=OFF_STATE)
+    rig.router.saves, rig.router.answer = False, answer
+    done = await rig.confirm(TOOL, on=True)
+    assert done["status"] == "not_applied" and "refused" not in done["message"]
+
+
+async def test_a_mode_without_a_service_is_not_refused_by_what_it_leaves_out(probe, write_rig):
+    rig = await write_rig(nvram=OFF_STATE, disruptive=True)
+    client = rig.ctx.data.client
+    for answer, accepted in (({"modify": "0"}, None), ({"modify": "1"}, None), ({"error_status": "9"}, False)):
+        rig.router.answer = answer
+        assert (await client.apply(writeprobe.JOLT, {"probe_list": MAC})).accepted is accepted
 
 
 async def test_a_lost_answer_is_unconfirmed_and_never_sent_again(probe, write_rig):

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -162,13 +163,15 @@ class WriteAllowlist:
         return {**action.fixed, **{name: params[name] for name in action.params}}
 
     def build(self, action: WriteAction, params: Mapping[str, str]) -> str:
-        """The request body: one object in Python's text form, as the asusrouter library 1.21.4 sends it.
+        """The request body: one compact JSON object, as the asusrouter library 2.0.3 builds it.
 
-        ASSUMPTION AR-018: that version's ``async_api_command`` sends ``str(commands)``. 2.0.3 sends the same fields as
-        JSON instead. ``_VALUE`` has no quote or backslash, so neither form could be broken out of.
+        ASSUMPTION AR-018: the mode, then the service if there is one, then the fields, every value as text. ``_VALUE``
+        has no quote or backslash although JSON could escape them: what the router does with one is not known.
         """
-        body = {} if action.service is None else {_SERVICE_FIELD: action.service}
-        return str({**body, **self.fields(action, params), _MODE_FIELD: action.mode})
+        body = {_MODE_FIELD: action.mode}
+        if action.service is not None:
+            body[_SERVICE_FIELD] = action.service
+        return json.dumps({**body, **self.fields(action, params)}, separators=(",", ":"))
 
     def build_state_read(self, keys: Sequence[str]) -> str:
         """The hook query reading these nvram keys, each of which an enabled action declared in ``reads``."""
@@ -183,7 +186,7 @@ class WriteAllowlist:
 class WriteAnswer(NamedTuple):
     """What the router said to a request that was sent (or may have been). The read-back decides what happened."""
 
-    accepted: bool | None  # True: it named the service it runs. False: it refused. None: no answer, or no telling.
+    accepted: bool | None  # True: it named the service it runs. False: it said no. None: no answer, or no telling.
     needs_seconds: int | None  # the router's own estimate until the change is in effect
 
 
@@ -231,9 +234,23 @@ class WritingClient(RouterClient):
         obj = _json_object(answer.body) if answer.status == 200 else None
         if obj is None:
             return WriteAnswer(None, None)
-        # ASSUMPTION AR-018: the answer names the service it runs. A mode without a service answers nothing useful.
-        accepted = None if action.service is None else obj.get("run_service") == action.service
-        return WriteAnswer(accepted, _seconds(obj.get("restart_needed_time")))
+        return WriteAnswer(_accepted(action.service, obj), _seconds(obj.get("restart_needed_time")))
+
+
+def _accepted(service: str | None, answer: Mapping[str, Any]) -> bool | None:
+    """What the router's answer says of ``service``: yes, no, or nothing. Never a guess at a no.
+
+    ASSUMPTION AR-018: naming the service is a yes. Naming another, or no service and ``modify`` false, is a no: both
+    versions of the asusrouter library read them so (1.21.4 and 2.0.3). They disagree on the rest, so it is neither. A
+    mode without a service answers nothing they both read as a no.
+    """
+    if service is None:
+        return None
+    ran = answer.get("run_service")
+    named = "" if ran is None else str(ran).strip().strip(";")
+    if named:
+        return named == service
+    return False if str(answer.get("modify")).strip().lower() in ("0", "false") else None
 
 
 def _seconds(value: Any) -> int | None:

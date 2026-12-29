@@ -272,17 +272,19 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "AR-018",
         "A change is one POST to the endpoint writes.py names, with the session cookie, whose percent-encoded body is "
-        "one object in Python's text form: the service to run, the settings to save (every value as text), and the "
-        "mode. The router saves the settings, runs the service, and answers a JSON object whose run_service repeats "
-        "the service it accepted, with restart_needed_time as its estimate in seconds. A mode without a service names "
-        "none.",
-        "The asusrouter library's source, 1.21.4: asusrouter.asusrouter async_api_command (lines 519 to 533, "
-        "str(commands)), and asusrouter.modules.service async_call_service (lines 15 to 79). 2.0.3 differs: the same "
-        "endpoint, fields, and percent-encoding, but the body is compact JSON with the mode first "
-        "(asusrouter.modules.endpoint build_push_request, lines 191 to 204), and an answer without run_service counts "
-        "as accepted unless its modify is false (asusrouter.modules.service.action read_service_result, lines 134 to "
-        "168). Neither says whether a router takes both forms. Both send some values as numbers. No change has ever "
-        "been sent to a router by this server.",
+        "one compact JSON object: the mode, the service to run, and the settings to save, every value as text. The "
+        "router saves the settings, runs the service, and answers a JSON object whose run_service repeats the service "
+        "it accepted, with restart_needed_time as its estimate in seconds. Another service named there, or none and a "
+        "false modify, is a refusal. A mode without a service names none.",
+        "The asusrouter library's source, not an observation. 2.0.3, the version this server pins, builds this body "
+        "(asusrouter.modules.endpoint build_push_request, lines 191 to 204) and reads this answer "
+        "(asusrouter.modules.service.action read_service_result, lines 134 to 168). 1.21.4 sent the same fields to the "
+        "same endpoint as Python's text form, single quotes and the mode last (asusrouter.asusrouter "
+        "async_api_command, lines 519 to 533, and asusrouter.modules.service async_call_service, lines 15 to 79). JSON "
+        "is the form a strict parser and a lenient one can both read, but neither source says which the router has. "
+        "Both versions send some values as numbers, where this server always sends text: unconfirmed too. An answer "
+        "without run_service is a failure to 1.21.4 and mostly a success to 2.0.3, so it is taken for neither. No "
+        "change has ever been sent to a router by this server.",
         "medium",
     ),
     Assumption(

@@ -75,19 +75,24 @@ the same confirmation once more. (5) Ask for the same change again without a tok
 
 **Confirms:** (1) fails with `confirm_token_expired`, and the web UI shows nothing changed. (2) answers `state_changed`
 with a new preview (or `no_change`, if your change by hand was the one asked for), and again nothing but your own change
-shows. (3) answers `applied`, the web UI shows the new value, and the server's log says `accepted: True`. (4) fails with
-`confirm_token_used`. (5) answers `no_change`.
+shows. (3) answers `applied`, the web UI shows the new value, what it controls really changed (the LEDs went dark, say),
+and the server's log says `accepted: True`. This is the first proof that the router takes a change in the form this
+server sends it: a JSON body with every value as text. (4) fails with `confirm_token_used`. (5) answers `no_change`.
 
-**Contradicts:** `accepted: False` or `accepted: None` in the log while the web UI shows the change was made (the answer
-does not mean what AR-018 says). `not_applied` with the old value still in the web UI: the router may want the request
-as JSON, the form the library's 2.0.3 sends (see AR-018's entry in the registry). `not_applied` while the web UI shows
-it was made, or `applied` while it does not (the read-back does not mean what AR-019 says, or needs longer). Any change
-after (1), (2), or (4) is a defect in the server, not in an assumption: stop the pass and switch the write tools off.
+**Contradicts:** (3) answers `not_applied`, and the web UI still shows the old value: the router did not take the
+request in this form. Do not try again. Record it under AR-018 with the `accepted` value from the log, because the
+library's older version sent the same fields in another form. The value was saved, but what it controls did not change:
+the settings were taken and the service did not run, which is AR-018 too. `accepted: False` in the log while the change
+was made, or `accepted: None`: the answer does not mean what AR-018 says, or says nothing. `not_applied` while the web
+UI shows it was made, or `applied` while it does not: the read-back does not mean what AR-019 says, or needs longer. Any
+change after (1), (2), or (4) is a defect in the server, not in an assumption: stop the pass and switch the write tools
+off.
 
 **Undo:** Use the tool to set the value back, with its own preview and confirmation, and check it in the web UI.
 
 **Record:** AR-018 and AR-019, with the tool that was used, `accepted`, `router_needs_seconds` if it was given, and how
-long the change took to show. AR-018 on this one service does not cover a mode without a service: say so in the note.
+long the change took to show. For AR-018 say whether the JSON body took effect: both that the setting was saved and that
+the service ran. AR-018 on this one service does not cover a mode without a service: say so in the note.
 
 **Result:** not run.
 
