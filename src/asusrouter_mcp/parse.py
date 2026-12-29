@@ -67,6 +67,10 @@ def strip_secrets(obj: T) -> T:
 
 # --- the two readers asusrouter 2.x dropped ------------------------------------------------------------------------
 
+# The readers and devicemap tables in this section are derived from asusrouter 1.21.4
+# (https://github.com/Vaskivskyi/asusrouter), licensed under the Apache License 2.0: see LICENSES/Apache-2.0.txt.
+# Modified here: rewritten as local functions, legacy staticList branch dropped, single elements read as one value.
+
 # The page's data is a JavaScript object between these two assignments, with its two top-level keys unquoted.
 _CLIENTS_OBJECT = re.compile(r"originData = (.*)networkmap_fullscan = ")
 

@@ -8,7 +8,7 @@ dynamic = ["version"]  # from asusrouter_mcp.__version__ (below)
 description = "Read-only MCP server for a stock ASUSWRT router and its AiMesh nodes (clients, topology, WAN, Wi-Fi, firmware)"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSES/Apache-2.0.txt"]
 authors = [{ name = "Nicholas E. Andrade" }]
 requires-python = ">=3.12"
 keywords = ["mcp", "mcp-server", "asus", "asuswrt", "aimesh", "router", "home-automation"]
