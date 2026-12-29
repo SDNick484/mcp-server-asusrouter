@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 # One module name per line, in the order tools/list gives the tools in. Each goes under its own comment line.
 MODULES: Final[tuple[str, ...]] = (
     # block or unblock a client
+    "clients",
     # guest network on or off
     # LEDs on or off
     # port forward add or remove

@@ -55,6 +55,7 @@ One row per id. An id is listed here or in the read-only checklist, never in bot
 |---|---|---|
 | AR-018 | the framework | `simulator-only` |
 | AR-019 | the framework | `simulator-only` |
+| AR-020 | asusrouter_set_client_block | `simulator-only` |
 
 ## Write steps
 
@@ -99,6 +100,42 @@ the service ran. AR-018 on this one service does not cover a mode without a serv
 <!-- Each write tool adds one step under its own comment: "### Write step: <tool name>", with the same parts. -->
 
 <!-- block or unblock a client -->
+
+### Write step: asusrouter_set_client_block
+
+**Verifies:** AR-020.
+
+**Kind:** changes a setting, service interruption
+
+**Before:** Pick a device of your own that nobody else needs, on Wi-Fi, with a fixed (not private) MAC, and that is not
+the one running the assistant or the server. In the web UI open the parental control page (its menu name depends on
+the firmware) and note whether it is on and every entry in it. Keep that note out of the
+repository. The device should have no entry yet.
+
+**Do:** (1) Preview `blocked: true` for the device, and compare `current.blocked_clients`, `current.parental_control`,
+and the lists in `request` with the page. (2) Confirm it. Try the internet and a LAN page from the device, and reload the
+web UI page. (3) Preview and confirm `blocked: false`, and try the same again. (4) If parental control was off before and
+no entry was switched on, you have also seen it being switched on: note it. If it was on, and there is no other active
+entry, you may switch it off in the web UI and repeat (1) and (2). (5) With one entry you made by hand with a schedule,
+ask to block that device.
+
+**Confirms:** (1) matches the page. (2) answers `applied`, the device has no internet but still reaches the router, the
+page shows it blocked (on the page or in the network map's client detail), and every other entry is as noted. (3) answers
+`applied`, the internet is back, and the other entries are as noted. (5) fails with `write_refused` and changes nothing.
+
+**Contradicts:** The preview shows lists that differ from the page, or is refused as not understood: the keys or their
+form differ. `applied` while the device still has internet: a block is not this entry, or needs another switch or
+service. `not_applied`: the lists were not saved this way. Any other entry changed, reordered, or lost: stop, put it back
+from your note or the saved settings file, and switch the write tools off. `request` is what was sent: compare it with
+the router's lists before blaming the assumption.
+
+**Undo:** Unblock the device with the tool, then in the web UI remove its entry, remove the schedule entry made for (5),
+and set the parental control switch back to what you noted.
+
+**Record:** AR-020: the model and firmware, whether (2) really cut the internet and (3) restored it, whether the switch
+had to be on, what the page showed, how long connections dropped, and how the stored entries differed from the ones sent.
+
+**Result:** not run.
 
 <!-- guest network on or off -->
 
