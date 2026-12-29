@@ -56,6 +56,7 @@ One row per id. An id is listed here or in the read-only checklist, never in bot
 | AR-018 | the framework | `simulator-only` |
 | AR-019 | the framework | `simulator-only` |
 | AR-020 | asusrouter_set_client_block | `simulator-only` |
+| AR-024 | asusrouter_set_leds | `simulator-only` |
 
 ## Write steps
 
@@ -140,6 +141,41 @@ had to be on, what the page showed, how long connections dropped, and how the st
 <!-- guest network on or off -->
 
 <!-- LEDs on or off -->
+
+### Write step: asusrouter_set_leds
+
+**Verifies:** AR-024.
+
+**Kind:** changes a setting
+
+**Before:** Have the router and a node where you can see their LEDs. Write down whether each is lit, and what the web
+UI's LED switches show for each (the AiMesh page, and any other LED switch there is). Start with the router's LEDs
+on. `Do not disturb` or a night schedule would hide the result: have none running.
+
+**Do:** (1) Ask for the LEDs off, read the preview, and confirm it. Look at the router and at each node, and reload the
+web UI pages. (2) Ask for the LEDs on, confirm, and look again. (3) Switch the router's LEDs off on the web UI's AiMesh
+page only, then ask the tool for the LEDs off, and read `current` without confirming. (4) Ask for the LEDs on, and
+confirm.
+
+**Confirms:** The preview's `current` matches what you see, with `aimesh_setting` `on` rather than `not reported`. (1)
+and (2) answer `applied`, the router's LEDs go dark and light again, the web UI's switches agree, and no device drops.
+(3) shows `aimesh_setting` `off`, with `leds` `off` or `mixed`. (4) answers `applied` and the LEDs light. Note for (1)
+and (2) what each node's LEDs did: that is the answer to what is not known, whichever way it goes, and neither way
+contradicts AR-024.
+
+**Contradicts:** `applied` while the router's LEDs did not change: the setting or the service is not what switches them.
+`not_applied` with `leds` `mixed`: the AiMesh entry does not follow a change made through the setting. An answer of
+`write_refused` for a blank or not understood value once a minute has passed, or `unconfirmed` after a change: blank is
+not passing, or the values are others. (3) leaves `aimesh_setting` `on`: the AiMesh page does not keep its state where
+this server reads it. A device losing the network: the service does more than switch LEDs.
+
+**Undo:** Use the tool, with its preview and confirmation, to set the LEDs as they were at the start, and check each
+device. If a node differs from how you found it, set it on the web UI's AiMesh page.
+
+**Record:** AR-024: what the router's and each node's LEDs did at (1) and (2), what `router_setting` and
+`aimesh_setting` showed at each preview, whether (3) showed `mixed` or `off`, and how long a change took to show.
+
+**Result:** not run.
 
 <!-- port forward add or remove -->
 
