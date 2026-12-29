@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from pathlib import Path
 
 import pytest
 
@@ -167,6 +168,26 @@ def test_hook_garbage_fails():
     with pytest.raises(ParseFailed) as e:
         parse_hook("<html>login</html>")
     assert e.value.detail == {"endpoint": "appGet.cgi"}
+
+
+# --- parity with the asusrouter 1.21 readers ---------------------------------------------------------------------
+
+# The golden files are the complete output of these two parsers as the asusrouter 1.21.4 readers produced it from the
+# sanitised fixtures. asusrouter 2.x dropped both readers, so parse.py owns them and must give the same answer.
+GOLDEN = Path(__file__).parent / "golden"
+
+
+@pytest.mark.parametrize("set_name", SETS)
+@pytest.mark.parametrize(
+    "name,parse,fixture",
+    [
+        ("devicemap", parse_devicemap, "devicemap.xml"),
+        ("update_clients", parse_update_clients, "update_clients.txt"),
+    ],
+)
+def test_parity_with_the_1_21_readers(set_name, name, parse, fixture):
+    golden = json.loads((GOLDEN / f"{name}.{set_name}.json").read_text(encoding="utf-8"))
+    assert parse(read_fixture(set_name, fixture)) == golden
 
 
 # --- the deny rule ---------------------------------------------------------------------------------------------
