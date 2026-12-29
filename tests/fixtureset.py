@@ -1,8 +1,11 @@
-"""Load the sanitised fixture sets (``healthy`` and ``stale_node``) for tests. Nothing here talks to a router.
+"""Load the fixture sets (``healthy``, ``stale_node``, and ``hook_fallback``) for tests. Nothing here talks to a router.
 
-The sets live in ``src/asusrouter_mcp/sim/fixtures/<set>/``: one file per source the server reads, produced by
+The sets live in ``src/asusrouter_mcp/sim/fixtures/<set>/``: one file per source the server reads. The first two
+(``SETS``) are captures, sanitised by
 ``scripts/sanitise_capture.py`` from captures of real hardware (a ZenWiFi BT8 router with one ZenWiFi BD5 node
 on ethernet backhaul). ``healthy`` has the node online; ``stale_node`` has it stuck offline while its link is up.
+``hook_fallback`` is synthetic, not a capture: ``healthy`` with a stub for the client page and the same client records
+as the ``get_clientlist`` hook's answer.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from typing import Any
 
 import asusrouter_mcp
 from asusrouter_mcp.parse import (
+    parse_clientlist_hook,
     parse_devicemap,
     parse_firmware,
     parse_hook,
@@ -24,7 +28,9 @@ from asusrouter_mcp.parse import (
 )
 
 FIXTURES = Path(asusrouter_mcp.__file__).parent / "sim" / "fixtures"
-SETS = ("healthy", "stale_node")
+SETS = ("healthy", "stale_node")  # the captured ones
+HOOK_FALLBACK = "hook_fallback"
+ALL_SETS = (*SETS, HOOK_FALLBACK)
 FILES = (
     "onboarding.txt",
     "update_clients.txt",
@@ -36,6 +42,11 @@ FILES = (
     "hook_wan.json",
     "hook_wlan.json",
 )
+HOOK_CLIENTS = "hook_clients.json"  # in hook_fallback only
+
+
+def files_of(set_name: str) -> tuple[str, ...]:
+    return (*FILES, HOOK_CLIENTS) if set_name == HOOK_FALLBACK else FILES
 
 
 def read_fixture(set_name: str, name: str) -> str:
@@ -83,9 +94,13 @@ def bundle(set_name: str) -> Bundle:
     def read(name: str) -> str:
         return read_fixture(set_name, name)
 
+    if set_name == HOOK_FALLBACK:
+        clients = parse_clientlist_hook(read(HOOK_CLIENTS))
+    else:
+        clients = parse_update_clients(read("update_clients.txt"))
     return Bundle(
         onboarding=parse_onboarding(read("onboarding.txt")),
-        update_clients=parse_update_clients(read("update_clients.txt")),
+        update_clients=clients,
         port_status=parse_port_status(read("port_status.json")),
         firmware=parse_firmware(read("firmware.txt")),
         devicemap=parse_devicemap(read("devicemap.xml")),

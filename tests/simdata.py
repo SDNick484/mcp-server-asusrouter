@@ -49,7 +49,7 @@ class SimRouter:
 async def start_sim_router(
     profile: str, clock: Any, *, sources: Mapping[str, str] | None = None, **knobs: Any
 ) -> SimRouter:
-    """Serve ``profile`` (``healthy`` or ``stale_node``), with ``sources`` replacing single fixture bodies by source
+    """Serve ``profile`` (one of ``sim.PROFILES``), with ``sources`` replacing single fixture bodies by source
     name (``{"hook_wlan": crafted_text}``), and return ``RouterData`` reading from it."""
     router = FakeRouter.with_profile(profile, sources=sources, **knobs)
     port = await router.start()

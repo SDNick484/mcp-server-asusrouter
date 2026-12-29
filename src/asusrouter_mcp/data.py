@@ -10,12 +10,18 @@ but is fetched once, and reused by any group that still finds it fresh enough (a
 ``topology``, 60 s, but not ``clients``, 30 s). Sources are read one after another, not all at once: a group has at
 most four, each answers in tens of milliseconds, and a small router is better asked one thing at a time.
 
+One source has a stand-in (``FALLBACK_SOURCES``): on firmware whose ``update_clients.asp`` carries no client data, the
+records are read from the ``get_clientlist`` hook and served as ``update_clients``, so the read tools do not know the
+difference. The page is what decides: the hook is asked only once the page has answered with its stub, and from then
+on, for the life of the process, only the hook is. A page that carries data never costs a second request.
+
 What ``fetch`` returns is a deep copy, so a read module that reshapes its input in place cannot change the cache.
 """
 
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Callable, Mapping
 from functools import partial
 from types import MappingProxyType
@@ -25,6 +31,8 @@ from .allowlist import READ_NVRAM_KEYS
 from .cache import Freshness, TtlCache, combine
 from .client import HOOK, RouterClient
 from .parse import (
+    ClientListStub,
+    parse_clientlist_hook,
     parse_devicemap,
     parse_firmware,
     parse_hook,
@@ -32,6 +40,8 @@ from .parse import (
     parse_port_status,
     parse_update_clients,
 )
+
+log = logging.getLogger(__name__)
 
 Group = Literal["clients", "status", "wan", "topology", "wifi", "firmware"]
 
@@ -65,6 +75,7 @@ SOURCES: Final[Mapping[str, Source]] = MappingProxyType(
     {
         "onboarding": Source("ajax_onboarding.asp", MappingProxyType({}), parse_onboarding),
         "update_clients": Source("update_clients.asp", MappingProxyType({}), parse_update_clients),
+        "hook_clients": Source(HOOK, (("get_clientlist", ""),), parse_clientlist_hook),
         "port_status": Source("get_port_status.cgi", MappingProxyType({"node_mac": "all"}), parse_port_status),
         "firmware": Source("detect_firmware.asp", MappingProxyType({}), parse_firmware),
         "devicemap": Source("ajax_status.xml", MappingProxyType({}), parse_devicemap),
@@ -95,12 +106,17 @@ GROUP_SOURCES: Final[Mapping[Group, tuple[str, ...]]] = MappingProxyType(
 )
 
 
+# A source read in place of another once that one has said its data is not there (ASSUMPTION AR-016).
+FALLBACK_SOURCES: Final[Mapping[str, str]] = MappingProxyType({"update_clients": "hook_clients"})
+
+
 class RouterData:
     """Cached, parsed router data by group. The one object the read tools get their data from."""
 
     def __init__(self, client: RouterClient, cache: TtlCache) -> None:
         self._client = client
         self._cache = cache
+        self._stubs: set[str] = set()  # sources whose endpoint answered with its stub: read their fallback instead
 
     @property
     def client(self) -> RouterClient:
@@ -122,6 +138,16 @@ class RouterData:
         return out, combine(parts)
 
     async def _read(self, name: str) -> Any:
+        """The parsed answer for a source, from its fallback when its own endpoint is known to carry no data."""
+        if name not in self._stubs:
+            try:
+                return await self._request(name)
+            except ClientListStub:
+                self._stubs.add(name)
+                log.info("%s carries no client data; reading %s from now on", SOURCES[name].endpoint, HOOK)
+        return await self._request(FALLBACK_SOURCES[name])
+
+    async def _request(self, name: str) -> Any:
         source = SOURCES[name]
         if isinstance(source.request, tuple):
             text = await self._client.read_hook(source.request)

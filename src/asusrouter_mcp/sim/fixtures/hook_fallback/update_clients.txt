@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html>
+<head>
+<!-- Synthetic: written for the simulator, not captured from a router. -->
+<script>
+var clientList = httpApi.hookGet("get_clientlist");
+</script>
+</head>
+<body></body>
+</html>

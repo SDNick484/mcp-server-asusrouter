@@ -12,6 +12,8 @@ import pytest
 from asusrouter_mcp.allowlist import SECRET_KEY
 from asusrouter_mcp.errors import ParseFailed
 from asusrouter_mcp.parse import (
+    ClientListStub,
+    parse_clientlist_hook,
     parse_devicemap,
     parse_firmware,
     parse_hook,
@@ -20,7 +22,7 @@ from asusrouter_mcp.parse import (
     parse_update_clients,
     strip_secrets,
 )
-from tests.fixtureset import SETS, bundle, read_fixture
+from tests.fixtureset import HOOK_CLIENTS, HOOK_FALLBACK, SETS, bundle, read_fixture
 
 MAC = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 
@@ -105,6 +107,82 @@ def test_update_clients_without_records_fails():
     with pytest.raises(ParseFailed) as e:
         parse_update_clients("<html>login</html>")
     assert e.value.detail == {"endpoint": "update_clients.asp"}
+
+
+# --- the client page without data, and the hook that has it (ASSUMPTION AR-016) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        read_fixture(HOOK_FALLBACK, "update_clients.txt"),
+        "<script>httpApi.hookGet('get_clientlist')</script>",
+        "originDataTmp = originData;\nhttpApi.hookGet('get_clientlist');",
+    ],
+)
+def test_the_client_page_stub_is_told_apart(text):
+    with pytest.raises(ClientListStub) as e:
+        parse_update_clients(text)
+    # Anywhere the fallback does not reach, it is an ordinary parse failure of the page.
+    assert isinstance(e.value, ParseFailed) and e.value.code == "parse_failed"
+    assert e.value.detail == {"endpoint": "update_clients.asp"} and "hookGet" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "<html>login</html>",
+        "get_clientlist",
+        "originData = {customList: [], staticList: ''}\nnetworkmap_fullscan = 0;",
+        # A data page that cannot be read is broken, not a stub, even with the marker somewhere in it.
+        'originData = {fromNetworkmapd : [{"aa:bb:cc:00:00:09": {"name": "httpApi.hookGet"',
+        'originData = {fromNetworkmapd : [{"a": httpApi.hookGet}]}\nnetworkmap_fullscan = 0;',
+        "originData={}\nhttpApi.hookGet('get_clientlist');",
+    ],
+)
+def test_a_broken_client_page_is_not_a_stub(text):
+    with pytest.raises(ParseFailed) as e:
+        parse_update_clients(text)
+    assert type(e.value) is ParseFailed and e.value.detail == {"endpoint": "update_clients.asp"}
+
+
+def test_a_client_named_like_the_marker_does_not_make_a_data_page_a_stub():
+    record = '{"mac": "aa:bb:cc:00:00:09", "name": "httpApi.hookGet"}'
+    text = f'originData = {{fromNetworkmapd : [{{"aa:bb:cc:00:00:09": {record}}}]}}\nnetworkmap_fullscan = 0;'
+    assert parse_update_clients(text) == {"AA:BB:CC:00:00:09": json.loads(record)}
+
+
+def test_the_hook_gives_what_the_page_gives_on_the_same_records():
+    records = parse_clientlist_hook(read_fixture(HOOK_FALLBACK, HOOK_CLIENTS))
+    assert records == parse_update_clients(healthy("update_clients.txt")) and len(records) > 50
+
+
+def test_the_hook_reader_keeps_mac_records_only_uppercases_them_and_drops_secrets():
+    text = (
+        '{"get_clientlist": {"aa:bb:cc:00:00:09": {"mac": "aa:bb:cc:00:00:09", "name": "x", "wpa_psk": "hunter2"},'
+        ' "AA:BB:CC:00:00:0A": "not a record", "maclist": ["aa:bb:cc:00:00:09"], "ClientAPILevel": "7"}}'
+    )
+    assert parse_clientlist_hook(text) == {"AA:BB:CC:00:00:09": {"mac": "aa:bb:cc:00:00:09", "name": "x"}}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "{}",
+        '{"cpu_usage": {}}',
+        '{"get_clientlist": ""}',
+        '{"get_clientlist": ["AA:BB:CC:00:00:09"]}',
+        '{"get_clientlist": }',
+        "<html>secret-ish</html>",
+    ],
+)
+def test_a_hook_answer_without_the_client_list_fails(text):
+    with pytest.raises(ParseFailed) as e:
+        parse_clientlist_hook(text)
+    assert type(e.value) is ParseFailed and e.value.detail == {"endpoint": "appGet.cgi"}
+    assert "secret-ish" not in str(e.value)
 
 
 # --- port status -----------------------------------------------------------------------------------------------

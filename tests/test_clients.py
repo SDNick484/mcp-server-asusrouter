@@ -40,6 +40,14 @@ async def test_payload_has_the_envelope_and_a_count(healthy):
     assert payload["count"] == len(payload["clients"]) > 0
 
 
+@pytest.mark.parametrize("online", [True, None])
+async def test_the_rows_are_the_same_when_the_records_come_from_the_hook(sim_router, healthy, online):
+    """Firmware whose client page is a stub (ASSUMPTION AR-016): the same records through the hook, the same rows."""
+    data = (await sim_router("hook_fallback")).data
+    found = rows(await build_clients(data, CFG, online=online))
+    assert found and found == rows(await build_clients(healthy, CFG, online=online))
+
+
 async def test_every_online_client_has_a_node(healthy, stale):
     for data in (healthy, stale):
         found = rows(await build_clients(data, CFG))

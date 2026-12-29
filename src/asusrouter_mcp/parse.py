@@ -11,7 +11,9 @@ firmware (guest flag, band labels), ``derive.py`` works from these raw dicts ins
 
 A reader that fails, or returns nothing where the endpoint always answers with something, becomes
 ``ParseFailed(endpoint)``. Its message names the endpoint only, never the body. The library's JSON reader logs the
-whole body at ERROR when it cannot decode it, so its loggers are kept quiet here.
+whole body at ERROR when it cannot decode it, so its loggers are kept quiet here. One failure is told apart for
+``data.py``: a client page that carries no data by design (``ClientListStub``), whose records come from
+``parse_clientlist_hook`` instead.
 """
 
 from __future__ import annotations
@@ -65,14 +67,33 @@ def strip_secrets(obj: T) -> T:
     return obj
 
 
+class ClientListStub(ParseFailed):
+    """Internal: ``update_clients.asp`` answered with the page that carries no client data, so the records are in the
+    ``get_clientlist`` hook instead. ``data.py`` acts on it; anywhere else it is an ordinary parse failure."""
+
+    def __init__(self) -> None:
+        super().__init__(AREndpoint.FETCH_CLIENTS_UPDATE.value)
+
+
 # --- the two readers asusrouter 2.x dropped ------------------------------------------------------------------------
 
 # The readers and devicemap tables in this section are derived from asusrouter 1.21.4
 # (https://github.com/Vaskivskyi/asusrouter), licensed under the Apache License 2.0: see LICENSES/Apache-2.0.txt.
-# Modified here: rewritten as local functions, legacy staticList branch dropped, single elements read as one value.
+# Modified here: rewritten as local functions, legacy staticList branch dropped, single elements read as one value,
+# and the stub check (is_hook_stub) only applies to a page without an originData assignment.
 
 # The page's data is a JavaScript object between these two assignments, with its two top-level keys unquoted.
 _CLIENTS_OBJECT = re.compile(r"originData = (.*)networkmap_fullscan = ")
+
+# ASSUMPTION AR-016: the call newer firmware's page makes to load the clients it does not carry. client.py knows the
+# same marker, so that the page is not taken for the login page.
+_CLIENTS_STUB_MARKER = "httpApi.hookGet"
+_CLIENTS_ASSIGNMENT = re.compile(r"\boriginData\s*=")
+
+
+def _is_client_list_stub(text: str) -> bool:
+    """The page has the marker and assigns no ``originData``. With both, it is a data page that could not be read."""
+    return _CLIENTS_STUB_MARKER in text and _CLIENTS_ASSIGNMENT.search(text) is None
 
 
 def _read_update_clients(text: str) -> dict[str, Any]:
@@ -291,25 +312,36 @@ def parse_onboarding(text: str) -> dict[str, Any]:
     return _guard(endpoint, build)
 
 
+def _client_records(records: Mapping[Any, Any]) -> dict[str, dict[str, Any]]:
+    """Uppercase MAC -> record; every other key and value dropped."""
+    return {
+        str(mac).upper(): record
+        for mac, record in records.items()
+        if isinstance(mac, str) and _MAC.match(mac) and isinstance(record, dict)
+    }
+
+
 def parse_update_clients(text: str) -> dict[str, dict[str, Any]]:
     """``update_clients.asp``: uppercase MAC -> the raw client record from ``fromNetworkmapd[0]``.
 
-    Keys that are not MACs (``maclist``, ``ClientAPILevel``) are dropped.
+    Keys that are not MACs (``maclist``, ``ClientAPILevel``) are dropped. Raises ``ClientListStub`` when the page is
+    the one that loads its clients through the ``get_clientlist`` hook.
     """
     endpoint = AREndpoint.FETCH_CLIENTS_UPDATE
     data = _read(endpoint, text)
     if "fromNetworkmapd" not in data:
+        raise ClientListStub if _is_client_list_stub(text) else ParseFailed(endpoint.value)
+    return _guard(endpoint, lambda: _client_records(_first(data["fromNetworkmapd"])))
+
+
+def parse_clientlist_hook(text: str) -> dict[str, dict[str, Any]]:
+    """``appGet.cgi`` ``get_clientlist()``: what ``parse_update_clients`` returns, from the hook's object, which is
+    taken to hold the same records as ``fromNetworkmapd[0]`` (ASSUMPTION AR-016)."""
+    endpoint = AREndpoint.FETCH_DATA
+    records = _read(endpoint, text).get("get_clientlist")
+    if not isinstance(records, dict):
         raise ParseFailed(endpoint.value)
-
-    def build() -> dict[str, dict[str, Any]]:
-        records = _first(data["fromNetworkmapd"])
-        return {
-            str(mac).upper(): record
-            for mac, record in records.items()
-            if isinstance(mac, str) and _MAC.match(mac) and isinstance(record, dict)
-        }
-
-    return _guard(endpoint, build)
+    return _client_records(records)
 
 
 def parse_port_status(text: str) -> dict[str, dict[str, dict[str, Any]]]:

@@ -292,7 +292,7 @@ Done when: CI green; owner has reviewed the fixtures.
   - `reads.common.Envelope` (TypedDict): `system: str`, `generated_at: str` (ISO 8601 UTC), `stale: bool`, `age_seconds: NotRequired[float]`, `stale_reason: NotRequired[str]`; `reads.common.envelope(config: Config, fresh: Freshness) -> Envelope`; `reads.common.tool_error(err: RouterError) -> ToolError` (MCP tool error, one-line message, `code` in structured content).
   - Each `reads/<name>.py` exposes `register(mcp: MCPServer, ctx: AppContext) -> None`; Task 4 ships them as no-ops except `status`, which keeps the not-configured answer.
   - `server.build_server(config: Config) -> MCPServer` registers the six modules in fixed order: status, clients, topology, wan, wifi, firmware.
-  - `cli sim [--profile healthy|stale_node] [--transport stdio|http]`: starts `FakeRouter` on `127.0.0.1:0` serving the profile over HTTP, and the server pointed at it with `allow_insecure_http=True` (sim only).
+  - `cli sim [--profile healthy|stale_node|hook_fallback] [--transport stdio|http]`: starts `FakeRouter` on `127.0.0.1:0` serving the profile over HTTP, and the server pointed at it with `allow_insecure_http=True` (sim only).
   - `tests/contract.assert_schema_snapshot(tool_name: str) -> None`: compares the tool's `outputSchema` from `list_tools` with `tests/contract/<tool>.schema.json`; `UPDATE_SNAPSHOTS=1` rewrites it.
 
 - [ ] **Step 1: Write failing tests**

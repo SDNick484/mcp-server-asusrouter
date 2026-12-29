@@ -19,22 +19,35 @@ from asusrouter_mcp.errors import CredentialsRefused
 from asusrouter_mcp.sim import PROFILES
 from asusrouter_mcp.sim.fake_router import FakeRouter, profile_responses
 
-from .fixtureset import read_fixture
+from .fixtureset import ALL_SETS, HOOK_CLIENTS, HOOK_FALLBACK, read_fixture
 from .simdata import CFG
 
 pytestmark = pytest.mark.anyio
 
 
 def test_profiles():
-    assert PROFILES == ("healthy", "stale_node")
+    assert PROFILES == ("healthy", "stale_node", "hook_fallback")
+    assert PROFILES == ALL_SETS
 
 
 @pytest.mark.parametrize("profile", PROFILES)
 def test_a_profile_answers_every_source(profile):
     responses = profile_responses(profile)
-    assert len(responses) == len(SOURCES)
+    assert len(responses) == len(SOURCES) - (profile != HOOK_FALLBACK)  # the captures hold no client list hook
     assert responses["update_clients.asp"] == read_fixture(profile, "update_clients.txt")
     assert responses["get_port_status.cgi?node_mac=all"] == read_fixture(profile, "port_status.json")
+
+
+def test_only_the_hook_fallback_profile_answers_the_client_list_hook():
+    hook = "appGet.cgi?hook=get_clientlist()"
+    assert [p for p in PROFILES if hook in profile_responses(p)] == [HOOK_FALLBACK]
+    assert profile_responses(HOOK_FALLBACK)[hook] == read_fixture(HOOK_FALLBACK, HOOK_CLIENTS)
+    assert profile_responses("healthy", sources={"hook_clients": "{}"})[hook] == "{}"  # a test may still supply one
+
+
+def test_cli_sim_offers_every_profile():
+    for profile in PROFILES:
+        assert cli.build_parser().parse_args(["sim", "--profile", profile]).profile == profile
 
 
 def test_an_unknown_profile_is_refused():

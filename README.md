@@ -57,7 +57,7 @@ and records what each run saw.
 | AiMesh node | ZenWiFi BD5 | 3.0.0.6.102_58395 | Ethernet backhaul |
 
 This is the pair the read-only capture was taken from, and the two sanitised fixture sets (`healthy`, and
-`stale_node` with the node stuck) are made from it. The server has run against this pair once, read-only, in the
+`stale_node` with the node stuck) are made from it. A third set, `hook_fallback`, is synthetic. The server has run against this pair once, read-only, in the
 hardware pass of 2026-12-04, which compared the six tools with the router's web UI
 ([what it saw](HARDWARE_VALIDATION.md#results)). Other models, wireless backhaul, daisy-chained nodes, and a router with no
 nodes are untried, and the [table of unconfirmed behaviour](#what-is-not-yet-confirmed) says what still rests on the
@@ -134,7 +134,7 @@ Commands:
 mcp-server-asusrouter                    # serve over stdio (the default; same as `serve`)
 mcp-server-asusrouter serve --http       # serve HTTP on 127.0.0.1:8709/asusrouter/mcp
 mcp-server-asusrouter doctor [--login]   # check the config and the TLS pin; --login also tests the credentials
-mcp-server-asusrouter sim [--profile healthy|stale_node]   # serve a simulated router (no real router is contacted)
+mcp-server-asusrouter sim [--profile healthy|stale_node|hook_fallback]   # serve a simulated router (no real one is contacted)
 ```
 
 ## Get the fingerprint, and pin it
@@ -787,6 +787,7 @@ every payload with no hardware. It speaks plain HTTP on loopback and never conta
 ```sh
 mcp-server-asusrouter sim                         # the healthy mesh, over stdio
 mcp-server-asusrouter sim --profile stale_node    # the node the router reports offline while it is alive
+mcp-server-asusrouter sim --profile hook_fallback # firmware whose client page is empty (synthetic; same answers as healthy)
 mcp-server-asusrouter sim --http                  # the same over HTTP
 ```
 
@@ -800,6 +801,8 @@ shows the exchange (initialize, list the tools, call one) in standard-library Py
 - **An allowlist is the only door.** Every request is built through one check: an endpoint on the read list, `appGet.cgi`
   hook functions on the read list, `nvram_get` keys on the read list, and hook arguments that are bare identifiers.
   Anything else raises before a socket is opened. Widening it takes a test and a spec reference in the same commit.
+  The hooks are `nvram_get`, `cpu_usage`, `memory_usage`, `netdev`, `get_wan_unit`, and `get_clientlist`; the last takes
+  no argument, and is asked only when the router's client page carries no data.
 - **The `asusrouter` library only parses.** Its connection object writes to the router on its own (it restores LED
   state, probes ping and traceroute endpoints, and falls back to HTTP), so it is never constructed. Only its response
   readers are used, in one file, and a test enforces that.
@@ -864,6 +867,11 @@ the field is `null` or `unknown`.
   checked again on hardware since the three tools were made to share this rule ([AR-011](#what-is-not-yet-confirmed)).
 - **Two other places count something else.** `clients` per radio in `asusrouter_get_wifi` is what the router lists on that
   radio, records or not, and the web UI's AiMesh page counts what it lists under each node.
+- **Newer firmware that moved the client list is handled from the library's source, not from a router.** Where
+  `update_clients.asp` answers with a page that has no client data, the same records are read from the `get_clientlist`
+  hook, and from then on, until the server restarts, only the hook is asked. Neither that page nor the hook's answer has
+  been seen on hardware, and which firmware does this is not known ([AR-016](#what-is-not-yet-confirmed)). If the page or
+  the answer looks different, `asusrouter_list_clients` fails with `parse_failed`, as the next item says.
 - **Client counts can be `null`.** When the router's client list cannot be parsed, the status and the topology still
   answer, with no counts, and `asusrouter_list_clients` fails with `parse_failed`.
 - **Answers can be up to an hour old** (firmware), and are marked `stale` when they are older than the cache allows
@@ -886,7 +894,8 @@ the other nine registered at the time, five were seen in part (AR-007, AR-008, A
 update (AR-006 and AR-010), or a stuck node (AR-002). Nothing was contradicted. One thing the pass found that is not
 an assumption: the three tools counted online clients differently, which is fixed since (see [Known limits](#known-limits)).
 AR-015 and AR-017 were added after that pass. The server's own answers for a cabled node and a connected WAN looked right
-on 2026-12-22, but nobody compared them with the web UI, so both stay `simulator-only`.
+on 2026-12-22, but nobody compared them with the web UI, so both stay `simulator-only`. AR-016 came later still, from the
+library's source and a synthetic fixture alone.
 
 | Id | What the server assumes | Confidence | Status |
 |---|---|---|---|
@@ -905,6 +914,7 @@ on 2026-12-22, but nobody compared them with the web UI, so both stay `simulator
 | AR-013 | `wl{n}` is the hidden backhaul network and `wl{n}.1` the network clients see, on an AiMesh router. | medium | `hardware-verified` |
 | AR-014 | The raw radio settings read as follows: the width code, channel 0 as auto, guest expiry in seconds, and LAN access, plus clients per band from the router node. | low | `simulator-only` |
 | AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low | `simulator-only` |
+| AR-016 | Where `update_clients.asp` carries no client data, the page contains `httpApi.hookGet` and no `originData`, and the `get_clientlist` hook answers with the same records and fields. | low | `simulator-only` |
 | AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web
