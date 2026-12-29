@@ -319,6 +319,23 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "fallback, not this router's own. No rule or switch has been read from or written to a router by this server.",
         "low",
     ),
+    Assumption(
+        "AR-024",
+        "The router's LED switch is the nvram setting led_val, 0 for off and 1 for on, and saving it and running "
+        "start_ctrl_led switches the router's own LEDs. Where the router's own entry in get_cfg_clientlist has "
+        "config.ctrl_led.led_val, that is the state the AiMesh page last set, with the same two values, and it follows "
+        "a change made through the setting. A blank value is passing and gone within the read-backs. Whether a change "
+        "reaches the AiMesh nodes' LEDs is not assumed either way.",
+        "The asusrouter library's source, not an observation. 2.0.3: the key is nvram led_val "
+        "(asusrouter.modules.nvram.enums line 134), the service start_ctrl_led (asusrouter.modules.common.command line "
+        "102), led_val reads blank for a moment after a change (asusrouter.modules.led.action lines 32 to 35), and the "
+        "AiMesh page switches the LED in the mesh config only, leaving the setting on the previous state, so the mesh "
+        "config is preferred when reading (asusrouter.modules.led.source lines 44 to 77, and "
+        "asusrouter.modules.aimesh.topology line 658). 1.21.4 sends the same key and service (asusrouter.modules.led "
+        "lines 20 to 36) but reads the setting alone (asusrouter.modules.endpoint.hook lines 121 to 125). The captured "
+        "AiMesh list carried led_val 1 in both entries. No LED change has been seen.",
+        "low",
+    ),
 )
 
 BY_ID = by_id(ASSUMPTIONS)

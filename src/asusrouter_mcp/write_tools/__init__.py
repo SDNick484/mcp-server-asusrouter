@@ -29,6 +29,7 @@ MODULES: Final[tuple[str, ...]] = (
     "clients",
     # guest network on or off
     # LEDs on or off
+    "led",
     # port forward add or remove
     # reboot the router or one node
 )

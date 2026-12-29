@@ -800,6 +800,7 @@ client's internet access, guest networks, LEDs, port forwards, and reboots.
 | Tool | What it changes | Tier | Reboot |
 |---|---|---|---|
 | `asusrouter_set_client_block` | One client's internet access, blocked or not | `everyday` | no |
+| `asusrouter_set_leds` | The router's LEDs, on or off | `everyday` | no |
 
 Every write tool works the same way:
 
@@ -858,6 +859,29 @@ that changes its (private) MAC is a different client. What the router does with 
 <!-- guest network on or off -->
 
 <!-- LEDs on or off -->
+
+### asusrouter_set_leds
+
+Turns the router's LEDs on or off. Arguments: `on` (`true` or `false`), and `confirm_token` to make the previewed
+change. It saves one setting (`led_val`) and has the router restart its LED control (`start_ctrl_led`).
+
+**Whether this also reaches the LEDs of the AiMesh nodes, or only the router's own, is not known** (AR-024).
+
+The state comes from two places: the saved setting (`router_setting`), and the router's own entry in the AiMesh list
+(`aimesh_setting`, or `not reported`), which is all that the web UI's AiMesh page changes. `leds` is `mixed` when the two
+disagree, and then either argument is offered as a change. `no_change` and `applied` mean that everything the router
+reports agrees. A value that is blank or not understood is refused (`write_refused`); it reads blank for a moment after
+a change. A preview, trimmed to these fields:
+
+```json
+{
+  "status": "preview",
+  "current": {"leds": "on", "router_setting": "on", "aimesh_setting": "on"},
+  "changes": [{"setting": "leds", "before": "on", "after": "off"}],
+  "effect": "Saves the router's LED setting as off and restarts its LED control. No network setting is sent. Whether this also switches the LEDs of the AiMesh nodes, or only the router's own, is not known.",
+  "request": {"service": "start_ctrl_led", "led_val": "0"}
+}
+```
 
 <!-- port forward add or remove -->
 
@@ -1008,6 +1032,7 @@ library's source and a synthetic fixture alone.
 | AR-018 | A change is one request whose body is compact JSON with every value as text, and the router's answer names the service it accepted. | medium | `simulator-only` |
 | AR-019 | A setting that was taken reads back with its new value within 10 seconds, and one that was not with its old value. | low | `simulator-only` |
 | AR-020 | One client is blocked by its entry (type 2) in the router's parental control lists while the master switch is on, and the lists can be saved together with `restart_firewall`. | low | `simulator-only` |
+| AR-024 | `led_val` is the router's LED switch (0 off, 1 on), `start_ctrl_led` puts it into effect, and the router's AiMesh entry reports and follows it. Whether the nodes' LEDs follow is not assumed. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id a read relies on, read-only, saying what to
 compare with the web UI and what confirms or contradicts it, and under each step what the pass saw. What only a write
