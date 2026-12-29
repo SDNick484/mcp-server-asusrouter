@@ -1,7 +1,8 @@
 """The read allowlist: every request the client may build, and the deny rule for secrets.
 
-Anything not listed here raises ``NotAllowed`` before a socket is touched. There is no write method in
-v1, and no entry here may become one: the endpoints below only read. The lists are literals, not
+Anything not listed here raises ``NotAllowed`` before a socket is touched. No entry here may become
+a write: the endpoints below only read. What a write may send, and the keys it reads its state from, is a separate
+list in ``writes.py``, built only when the owner enabled writes. The lists here are literals, not
 derived from the ``asusrouter`` library's maps at import time, because the library is imported only by
 ``parse.py`` (a guardrail test enforces it). The WAN keys were taken from the library's WAN map as of
 1.21.3 with the deny rule applied (none matched).

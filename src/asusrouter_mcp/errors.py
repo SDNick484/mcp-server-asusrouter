@@ -101,3 +101,43 @@ class NotAllowed(RouterError):
 
     def __init__(self, endpoint: str, message: str | None = None) -> None:
         super().__init__(message or f"{endpoint!r} is not on the read allowlist; nothing was sent.", endpoint=endpoint)
+
+
+# --- writes (spec section 11). None of these says what the token or the refused value was. -------------------------
+
+_NEW_PREVIEW = "Nothing was changed. Call the tool again without confirm_token for a new preview."
+
+
+class WritesDisabled(RouterError):
+    code = "writes_disabled"
+    default_message = "Changes to the router are switched off (ASUSROUTER_ENABLE_WRITES). Nothing was changed."
+
+
+class WriteRefused(RouterError):
+    """A write tool will not make this change: say why in the message, and what to do instead."""
+
+    code = "write_refused"
+    default_message = "This change is refused. Nothing was changed."
+
+
+class ConfirmTokenUnknown(RouterError):
+    code = "confirm_token_unknown"
+    default_message = f"This confirm_token was not issued by this server, or it is long expired. {_NEW_PREVIEW}"
+
+
+class ConfirmTokenUsed(RouterError):
+    code = "confirm_token_used"
+    default_message = (
+        "This confirm_token was already used: each one works once, and the call that used it may have changed the "
+        "router. This call changed nothing. Call the tool again without confirm_token to see the current state."
+    )
+
+
+class ConfirmTokenExpired(RouterError):
+    code = "confirm_token_expired"
+    default_message = f"This confirm_token is older than 2 minutes. {_NEW_PREVIEW}"
+
+
+class ConfirmTokenMismatch(RouterError):
+    code = "confirm_token_mismatch"
+    default_message = f"This confirm_token was issued for another tool or other arguments. {_NEW_PREVIEW}"

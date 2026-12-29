@@ -1,6 +1,6 @@
 # mcp-server-asusrouter
 
-A read-only [MCP](https://modelcontextprotocol.io) server for a stock ASUSWRT router and its AiMesh nodes. It answers
+An [MCP](https://modelcontextprotocol.io) server, read-only by default, for a stock ASUSWRT router and its AiMesh nodes. It answers
 the questions you would otherwise click through the router's web UI for:
 
 - Who is on the network, and where are they attached (which node, which band, wired or wireless)?
@@ -9,15 +9,16 @@ the questions you would otherwise click through the router's web UI for:
 - How are the radios and guest networks set?
 - Is firmware current, on the router and on every node?
 
-It never writes. Version 1 has no code path that changes the router: no write method on the client, no write tool,
-and a test that fails if the source names a write endpoint. See [What it will never do](#what-it-will-never-do) and
+Out of the box it never writes: there is no write tool, and the client has no method that changes the router. The owner
+can switch on [write tools](#write-tools), each one a named change that is previewed, confirmed, and read back. Some
+things have no code path whatever is switched on: see [What it will never do](#what-it-will-never-do) and
 [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md).
 
 Status: version 0.1.0, the first release. What it knows about the router comes from one read-only capture of one pair
 of devices, replayed through a simulator, and from a first hardware pass on that same pair (2026-12-04), which
-confirmed five of the sixteen router behaviours it relies on. The other eleven are still
-[unconfirmed on hardware](#what-is-not-yet-confirmed); the [hardware checklist](HARDWARE_VALIDATION.md) has a step for each
-and records what each run saw.
+confirmed five of the router behaviours it relies on. The others are still
+[unconfirmed on hardware](#what-is-not-yet-confirmed); the [hardware checklist](HARDWARE_VALIDATION.md), and a
+[separate one for writes](HARDWARE_VALIDATION_WRITES.md), have a step for each and record what each run saw.
 
 ## Contents
 
@@ -27,6 +28,7 @@ and records what each run saw.
 - [Get the fingerprint, and pin it](#get-the-fingerprint-and-pin-it)
 - [Use it](#use-it): stdio, or HTTP behind Cloudflare Access
 - [Tools](#tools)
+- [Write tools](#write-tools), off by default
 - [Try it without a router](#try-it-without-a-router)
 - [Safety model](#safety-model)
 - [Known limits](#known-limits)
@@ -42,7 +44,7 @@ and records what each run saw.
   (the menu names move a little between firmware builds): set the authentication method to HTTPS, or to both, and note
   the HTTPS port (8443 by default). The server refuses plain HTTP unless you opt in.
 - An **admin account** for the router. Stock firmware offers no read-only account, so the account the server logs in
-  with can change the router even though the server never does. Keep the credentials in an env file readable only by
+  with can change the router even though the server, by default, never does. Keep the credentials in an env file readable only by
   the service user.
 - **Python 3.12 or newer** (CI runs 3.12, 3.13, and 3.14), on any OS for stdio use. The Alpine install and the
   container are for always-on use.
@@ -120,7 +122,8 @@ it starts, and every tool answers `not_configured` and names the variables (neve
 | `ASUSROUTER_SYSTEM_LABEL` | `default` | A stable name for this router system, carried in every payload as `system`. For a second router, run a second instance. |
 | `ASUSROUTER_DEBUG` | off | Debug logging to stderr (same as `--debug`). |
 | `ASUSROUTER_LOG_UNREDACTED` | off | Show addresses and MACs in logs (same as `--no-redact`). Secrets stay hidden regardless. |
-| `ASUSROUTER_ENABLE_WRITES`, `ASUSROUTER_ENABLE_DISRUPTIVE` | | Reserved for version 2. Version 1 does not read them. |
+| `ASUSROUTER_ENABLE_WRITES` | `false` | Register the [write tools](#write-tools) and build the client's write path. Off, neither exists. |
+| `ASUSROUTER_ENABLE_DISRUPTIVE` | `false` | Also register the write tools that reboot something. Does nothing without `ASUSROUTER_ENABLE_WRITES`. |
 | `MCP_HTTP_BIND` | `127.0.0.1` | HTTP transport: the address to listen on. |
 | `MCP_HTTP_PORT` | `8709` | HTTP transport: the port. |
 | `MCP_HTTP_PATH` | `/asusrouter/mcp` | HTTP transport: the path. |
@@ -251,8 +254,10 @@ LAN, say) gets a 403 too.
 A person (an Access login with an email) and a local caller (stdio, or HTTP without Access) may use every tool. An
 automated caller is an Access service token, and it gets in only if its client ID (for example `token-1.access`) is
 listed in `MCP_ALLOWED_SERVICE_TOKENS`; any other service token gets 403. It may then use only the tiers in
-`MCP_AUTOMATION_TIERS`. Every tool here is tier `read`, which is in the default, so a listed service token can use all
-six (this is how an inventory or monitoring tool polls the server).
+`MCP_AUTOMATION_TIERS`. The six read tools are tier `read`, which is in the default, so a listed service token can use
+all six (this is how an inventory or monitoring tool polls the server). The [write tools](#write-tools) have other
+tiers. The default also contains `power-off`, the tier for reboots: before you set `ASUSROUTER_ENABLE_DISRUPTIVE=true` on
+a server that admits a service token, set `MCP_AUTOMATION_TIERS=read`, or that token may reboot too.
 
 #### Setting it up
 
@@ -287,7 +292,7 @@ token).
 
 ## Tools
 
-Six read-only tools. Call `asusrouter_get_status` first. Every payload carries `system` (the label), `generated_at`,
+Six read-only tools, always there. Call `asusrouter_get_status` first. Every payload carries `system` (the label), `generated_at`,
 and `stale`; when the router could not be read and the last good answer is served instead, `stale` is true with
 `age_seconds` and `stale_reason`. MACs are uppercase with colons. A field the router does not report is `null`, never a
 guess.
@@ -776,8 +781,61 @@ router's row cut:
 
 Errors are one line, led by a stable code: `not_configured`, `unreachable`, `tls_mismatch`, `credentials_refused`,
 `locked_out` (with seconds), `captcha_required`, `reset_required`, `parse_failed` (with the endpoint), `backing_off`
-(with seconds), and `not_allowed`. They carry no response body, credential, or token. Where the router can be reached
-at all, a tool serves the last good answer marked `stale` instead of failing.
+(with seconds), and `not_allowed`. They carry no response body, credential, or token. Where the router was reached
+before, a read tool serves the last good answer marked `stale` instead of failing. The [write tools](#write-tools) have
+a few codes more, and never answer from old data.
+
+## Write tools
+
+Off by default. Without `ASUSROUTER_ENABLE_WRITES=true` no write tool is listed and the client has no write method. With
+it, the tools in this table are listed after the six above; the ones marked as a reboot also need
+`ASUSROUTER_ENABLE_DISRUPTIVE=true`. Restart the server after changing either.
+
+Nothing about writing has been [confirmed on hardware](#what-is-not-yet-confirmed) yet. The
+[write checklist](HARDWARE_VALIDATION_WRITES.md) is how it will be.
+
+The table has one row for each write tool that exists. A change without a row is not built. The design plans five: a
+client's internet access, guest networks, LEDs, port forwards, and reboots.
+
+| Tool | What it changes | Tier | Reboot |
+|---|---|---|---|
+
+Every write tool works the same way:
+
+1. **Preview.** Called without `confirm_token`, it changes nothing. It reads the router afresh, never from the cache, and
+   answers `status: "preview"` with the `current` state, the `changes` it would make, their `effect`, the exact `request`
+   it would send, and a `confirm_token`.
+2. **Confirm.** Called again with the same arguments and that token, it reads the router once more. If anything the
+   preview was based on is different, it changes nothing and answers `state_changed` with a new preview and a new token.
+   Otherwise it sends the change, once.
+3. **Read back.** It then reads the setting again, for up to 10 seconds, and answers what it found.
+
+| `status` | What happened |
+|---|---|
+| `preview` | Nothing yet. |
+| `no_change` | Nothing: the router already is as asked. |
+| `state_changed` | Nothing: the state moved since the preview. This is a new one. |
+| `applied` | The change was sent, and the router reports the new state. |
+| `not_applied` | The change was sent, and the router still reports the old state. It refused it, or needs longer. |
+| `unconfirmed` | The change was sent, and the state could not be read back. Look before repeating it. |
+
+A token works once, for two minutes, for the tool and arguments it was issued for, and is forgotten when the server
+restarts. Anything else is refused, and nothing is sent: `confirm_token_used`, `confirm_token_expired`,
+`confirm_token_mismatch`, or `confirm_token_unknown`. `write_refused` is a tool declining a change and saying why, and
+`writes_disabled` means that writes are off. An error always means that this call changed nothing; once a change may have
+been sent, the answer is one of the statuses above. The simulator (`sim`) has no write tools.
+
+<!-- Each write tool adds "### <tool name>" under its own comment: what it changes, its arguments, and an example. -->
+
+<!-- block or unblock a client -->
+
+<!-- guest network on or off -->
+
+<!-- LEDs on or off -->
+
+<!-- port forward add or remove -->
+
+<!-- reboot the router or one node -->
 
 ## Try it without a router
 
@@ -796,9 +854,14 @@ shows the exchange (initialize, list the tools, call one) in standard-library Py
 
 ## Safety model
 
-- **Read-only by construction.** The client has no write method. There is no `apply.cgi`, `applyapp.cgi`,
-  `netool.cgi`, `set_ledg.cgi`, or diagnostic path in the code, and a test scans the source for them.
-- **An allowlist is the only door.** Every request is built through one check: an endpoint on the read list, `appGet.cgi`
+- **Read-only unless you say otherwise.** By default the client has no write method and cannot address a write
+  endpoint: the one file that can (`writes.py`) is not even loaded. A test scans the source to check that no other file
+  names a write endpoint, and that none names `netool.cgi`, `set_ledg.cgi`, or a diagnostic path.
+- **A write is one named action with a fixed template.** With writes on, a second allowlist holds the enabled tools'
+  templates: a constant service, constant fields, and parameters that each match a pattern. There is no generic NVRAM
+  set, no service taken from a caller, and no passthrough. Every write is previewed, confirmed with a single-use token
+  bound to what the preview saw, sent at most once, and read back ([Write tools](#write-tools)).
+- **An allowlist is the only door.** Every read is built through one check: an endpoint on the read list, `appGet.cgi`
   hook functions on the read list, `nvram_get` keys on the read list, and hook arguments that are bare identifiers.
   Anything else raises before a socket is opened. Widening it takes a test and a spec reference in the same commit.
   The hooks are `nvram_get`, `cpu_usage`, `memory_usage`, `netdev`, `get_wan_unit`, and `get_clientlist`; the last takes
@@ -824,7 +887,7 @@ shows the exchange (initialize, list the tools, call one) in standard-library Py
   it waits out a lockout; and it logs in at most 6 times an hour whatever happens.
 - **Cached, so the router is not hammered.** Clients, status, and WAN for 30 seconds; topology for 60 seconds; Wi-Fi
   for 5 minutes; firmware for an hour. Concurrent calls share one fetch.
-- **Callers are tiered.** Every tool is `read`. Over HTTP, an automated caller is admitted only as a listed Access service
+- **Callers are tiered.** Every read tool is `read`, and no write tool is. Over HTTP, an automated caller is admitted only as a listed Access service
   token, and only for the tiers it is allowed ([What each caller may do](#what-each-caller-may-do)).
 
 ## Known limits
@@ -877,8 +940,8 @@ the field is `null` or `unknown`.
 - **Answers can be up to an hour old** (firmware), and are marked `stale` when they are older than the cache allows
   because the router could not be read.
 - **One router system per instance.** For a second router, run a second instance with its own label.
-- **The admin account is the only account stock firmware offers.** The server only reads, but the login it holds could do
-  more; treat its env file accordingly.
+- **The admin account is the only account stock firmware offers.** By default the server only reads, but the login it
+  holds could do more; treat its env file accordingly.
 
 ## What is not yet confirmed
 
@@ -916,29 +979,26 @@ library's source and a synthetic fixture alone.
 | AR-015 | Beyond `re_path` 16: the other `re_path` values name the backhaul, `rssi{band}` is the node's uplink signal in dBm, the `wired_port` letter code is the cable's link rate, and the parent is found by matching `pap{band}` to `ap{band}` or by `wired_mac`. | low | `simulator-only` |
 | AR-016 | Where `update_clients.asp` carries no client data, the page contains `httpApi.hookGet` and no `originData`, and the `get_clientlist` hook answers with the same records and fields. | low | `simulator-only` |
 | AR-017 | The WAN unit's `state_t`, `sbstate_t` (stop reason), and `auxstate_t` values name why it is down as the library reads them, and `link_internet` 2 alone does not make the internet up. | low | `simulator-only` |
+| AR-018 | A change is one request in the form the library sends, and the router's answer names the service it accepted. | medium | `simulator-only` |
+| AR-019 | A setting that was taken reads back with its new value within 10 seconds, and one that was not with its old value. | low | `simulator-only` |
 
-The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id, read-only, saying what to compare with the web
-UI and what confirms or contradicts it, and under each step what the pass saw. If you run any of it against your own
-router, a report is the most useful contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
+The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id a read relies on, read-only, saying what to
+compare with the web UI and what confirms or contradicts it, and under each step what the pass saw. What only a write
+relies on has its step in the [write checklist](HARDWARE_VALIDATION_WRITES.md), which does change the router and is for
+its owner. If you run any of the first against your own router, a report is the most useful contribution you can make ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## What it will never do
 
 At any version, in any configuration: **flash firmware, factory reset the router, rebuild AiMesh or remove a node, or
-change the admin credentials.** They have no code path, and a test checks that their names appear nowhere in the
-source.
+change the admin credentials.** They have no code path, with or without the write tools, and a test checks that their
+names appear nowhere in the source.
 
 Also not in this server, by design and not just for now: SSH or telnet access, raw NVRAM reads, writes, or passthrough,
 command passthrough, MQTT or any other push channel, a plain JSON HTTP API beside MCP, multiple independent routers in
 one instance, and automatic remediation (for example rebooting a stuck node on a schedule). If you want the last one,
 build it outside the server. See [docs/OUT_OF_SCOPE.md](docs/OUT_OF_SCOPE.md) for each and why.
 
-### Version 2, held
-
-Writes are designed (the design is in `docs/specs/`) and held until after the hardware pass and the owner's go-ahead.
-They would be opt-in behind `ASUSROUTER_ENABLE_WRITES`, each one a named action with fixed parameters, previewed and then
-confirmed with a single-use token, and read back after: block or unblock a client, a guest network on or off, LEDs, a
-port forward, and a reboot of the router or one node (which needs a second flag). Until then none of it exists, and the
-settings are ignored.
+What the server can change, and only when the owner switches it on, is in [Write tools](#write-tools).
 
 ## Deploy
 

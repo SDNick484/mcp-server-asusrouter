@@ -137,6 +137,14 @@ class RouterData:
             parts.append(fresh)
         return out, combine(parts)
 
+    async def read_fresh(self, name: str) -> Any:
+        """One source straight from the router, past the cache (a write's preview, re-read, and read-back)."""
+        return await self._read(name)
+
+    def expire(self) -> None:
+        """The router was just changed: every cached answer is out of date (it can still be served as stale)."""
+        self._cache.expire()
+
     async def _read(self, name: str) -> Any:
         """The parsed answer for a source, from its fallback when its own endpoint is known to carry no data."""
         if name not in self._stubs:

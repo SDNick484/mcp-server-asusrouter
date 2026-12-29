@@ -10,6 +10,9 @@
   earlier value exists, that value is returned with ``Freshness(stale=True, stale_reason=<the error's code>)``,
   however old it is: ``age_seconds`` says how old. With no earlier value the error propagates. Anything other
   than a ``RouterError`` is a bug and always propagates.
+- **Expiry.** ``expire`` makes every stored value too old for any TTL (a write changed the router), while keeping it
+  for the stale fallback. A fetch that was running at that moment may carry the state from before: nobody new joins
+  it, and what it brings is stored as already expired, and never over a newer value.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, TypeVar, cast
 
 from .errors import RouterError
@@ -48,6 +51,7 @@ def combine(parts: Iterable[Freshness]) -> Freshness:
 class _Entry:
     value: Any
     stored_at: float
+    expired: bool = False
 
 
 class TtlCache:
@@ -57,11 +61,18 @@ class TtlCache:
         self._clock = clock
         self._entries: dict[str, _Entry] = {}
         self._inflight: dict[str, asyncio.Task[Any]] = {}
+        self._generation = 0  # counts the calls to expire
+
+    def expire(self) -> None:
+        """Every value stored so far, or being fetched now, is out of date: the next ``get`` fetches again."""
+        self._generation += 1
+        self._entries = {key: replace(entry, expired=True) for key, entry in self._entries.items()}
+        self._inflight = {}
 
     async def get(self, key: str, ttl: float, fetch: Callable[[], Awaitable[T]]) -> tuple[T, Freshness]:
         """The value for ``key`` and how fresh it is, fetching it with ``fetch`` when missing or older than ``ttl``."""
         entry = self._entries.get(key)
-        if entry is not None and self._clock() - entry.stored_at < ttl:
+        if entry is not None and not entry.expired and self._clock() - entry.stored_at < ttl:
             return cast(T, entry.value), Freshness(False, self._clock() - entry.stored_at, None)
 
         task = self._inflight.get(key)
@@ -80,8 +91,13 @@ class TtlCache:
         return cast(T, entry.value), Freshness(False, self._clock() - entry.stored_at, None)
 
     async def _fetch(self, key: str, fetch: Callable[[], Awaitable[T]]) -> None:
+        generation = self._generation
         value = await fetch()
-        self._entries[key] = _Entry(value, self._clock())
+        outdated = generation != self._generation
+        newer = self._entries.get(key)
+        if outdated and newer is not None and not newer.expired:
+            return
+        self._entries[key] = _Entry(value, self._clock(), expired=outdated)
 
     def _finished(self, key: str, task: asyncio.Task[Any]) -> None:
         if self._inflight.get(key) is task:

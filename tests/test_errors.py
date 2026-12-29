@@ -9,6 +9,10 @@ from asusrouter_mcp import errors
 from asusrouter_mcp.errors import (
     BackingOff,
     CaptchaRequired,
+    ConfirmTokenExpired,
+    ConfirmTokenMismatch,
+    ConfirmTokenUnknown,
+    ConfirmTokenUsed,
     CredentialsRefused,
     LockedOut,
     NotAllowed,
@@ -18,6 +22,8 @@ from asusrouter_mcp.errors import (
     RouterError,
     TlsMismatch,
     Unreachable,
+    WriteRefused,
+    WritesDisabled,
 )
 
 FP = "ab" * 32
@@ -35,6 +41,12 @@ def test_stable_codes():
         ParseFailed: "parse_failed",
         BackingOff: "backing_off",
         NotAllowed: "not_allowed",
+        WritesDisabled: "writes_disabled",
+        WriteRefused: "write_refused",
+        ConfirmTokenUnknown: "confirm_token_unknown",
+        ConfirmTokenUsed: "confirm_token_used",
+        ConfirmTokenExpired: "confirm_token_expired",
+        ConfirmTokenMismatch: "confirm_token_mismatch",
     }
     for cls, code in codes.items():
         assert cls.code == code and issubclass(cls, RouterError)
@@ -44,8 +56,8 @@ def test_every_error_class_in_the_module_is_covered_and_codes_are_unique():
     classes = [
         c for c in vars(errors).values() if isinstance(c, type) and issubclass(c, RouterError) and c is not RouterError
     ]
-    assert len(classes) == 10
-    assert len({c.code for c in classes}) == 10
+    assert len(classes) == 16
+    assert len({c.code for c in classes}) == 16
 
 
 def test_router_errors_reach_the_model():
@@ -82,6 +94,12 @@ def test_messages_are_one_line():
         ParseFailed("x"),
         BackingOff(1),
         NotAllowed("y"),
+        WritesDisabled(),
+        WriteRefused(),
+        ConfirmTokenUnknown(),
+        ConfirmTokenUsed(),
+        ConfirmTokenExpired(),
+        ConfirmTokenMismatch(),
     ):
         assert "\n" not in str(e) and str(e)
 

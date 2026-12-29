@@ -64,7 +64,7 @@ tests/ mirrors the modules; tests/contract/*.schema.json (Task 4 on)
 | 2 | 4 Data layer and server wiring | Tasks 2 and 3 |
 | 3 | 5 to 10, one tool each | Task 4 (parallel, one module each) |
 | 4 | 12 README, then 13 Hardware checklist | Tasks 5 to 10 |
-| held | H1 to H6, v2 writes | v1 hardware pass and the owner's go |
+| v2 | H1, then H2 to H6, v2 writes | v1 hardware pass and the owner's go (given 2026-12-29) |
 
 ---
 
@@ -431,9 +431,9 @@ Done when: CI green.
 
 ---
 
-## Held issues (v2, designed in spec 11, not started)
+## Held issues (v2, designed in spec 11, released 2026-12-29)
 
-All: **Runs after** the v1 hardware pass and the owner's explicit go. H2 to H6 **Build on** H1.
+All: **Runs after** the v1 hardware pass and the owner's explicit go, both given. H2 to H6 **Build on** H1. H1 (#14) is built; H2 to H6 are #15 to #19, and each is built once its module is in `write_tools/`.
 
 | # | Task | Files | Key tests |
 |---|---|---|---|

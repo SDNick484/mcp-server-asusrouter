@@ -1,0 +1,103 @@
+# Hardware validation checklist: writes
+
+**Every step here changes the router.** It is the counterpart of [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md), which
+changes nothing and stays that way: run that one first, and never mix the two in one sitting. This one checks the write
+tools ([README](README.md#write-tools)), which are off unless the owner switches them on, and the router behaviour they
+rely on, which is in the same registry (`src/asusrouter_mcp/assumptions.py`).
+
+**Where it stands.** Nothing here has run. No write tool has ever changed a real router.
+
+Only the router's owner runs it, on their own router, with an assistant. The steps are not numbered: each is named after
+the one tool it checks, stands alone, and can be run in any order, except that `the framework` comes first, together
+with the first write tool there is.
+
+## Before you start
+
+1. The steps of the read-only checklist that apply have run, and `mcp-server-asusrouter doctor --login` passes.
+2. Nobody else needs the network for the next half hour, and you can reach the router's web UI from a device on a cable.
+3. **A way back.** In the web UI, open Administration, Restore/Save/Upload Setting, and save the settings to a file on
+   that device. The file holds the router's passwords: keep it out of the repository, and delete it afterwards.
+4. Switch the write tools on for this pass only. In the server's env file set `ASUSROUTER_ENABLE_WRITES=true` (and
+   `ASUSROUTER_ENABLE_DISRUPTIVE=true` only for a step whose Kind is `reboot`), restart the server, and check that the
+   assistant now lists the write tools you expect and no others.
+5. When you are done, take both lines out again, restart, and check that only the six read-only tools are listed.
+
+### Ground rules
+
+- **One change at a time.** Finish a step, its Undo included, before the next. Change nothing else in the web UI
+  meanwhile, except where a step says so.
+- **Preview first, and read it.** The assistant shows the whole preview (`current`, `changes`, `effect`, and `request`).
+  You say yes or no. If the preview is not what the step says it should be, stop there: nothing has changed yet.
+- **The web UI is the witness.** What the tool reports is what is being checked, so it is never its own evidence. After
+  each change, reload the web UI page the step names.
+- **Kinds of step.** Each step has a Kind:
+  - `changes a setting`: one setting changes and is put back. Nothing should drop.
+  - `changes a setting, service interruption`: the same, and some or all devices lose the network for a short time.
+  - `reboot`: the router or a node restarts.
+- **Stop on a surprise.** If an answer is `unconfirmed` or `not_applied`, look at the web UI before anything else, and
+  do not repeat the change to see what happens. If a setting is not what it was before the step and Undo does not put it
+  back, set it by hand in the web UI, or load the saved settings file.
+- **Placeholders only**, exactly as in the read-only checklist: no real MAC, address, hostname, SSID, or serial in the
+  registry, in this file, in a PR, or in a report.
+
+### Recording a result
+
+As in the read-only checklist ([Recording a result](HARDWARE_VALIDATION.md#recording-a-result)): the registry entry of
+each id on the Verifies line gets `hardware-verified` or `hardware-contradicted` and a `note` with the model, the
+firmware, the date, and what was seen. The status in the table below and in the README changes with it, and a dated
+Result goes under the step. An id with several steps changes only when all of them agree, or when one contradicts it.
+
+## Which write step confirms what
+
+One row per id. An id is listed here or in the read-only checklist, never in both.
+
+| Id | Write steps | Status |
+|---|---|---|
+| AR-018 | the framework | `simulator-only` |
+| AR-019 | the framework | `simulator-only` |
+
+## Write steps
+
+### Write step: the framework
+
+**Verifies:** AR-018, AR-019.
+
+**Kind:** changes a setting
+
+**Before:** Pick the write tool whose change matters least and is easiest to see (LEDs, when that tool exists), and note
+the setting's value in the web UI. Read that tool's own step too: this one uses the tool to check what all of them
+share.
+
+**Do:** Ask for a change and get the preview. (1) Let it lie for more than two minutes, then confirm it. (2) Get a new
+preview, change the same setting by hand in the web UI, and confirm the preview. Put the setting back by hand. (3) Get a
+new preview, and confirm it within two minutes. Note the time until the answer, then reload the web UI page. (4) Send
+the same confirmation once more. (5) Ask for the same change again without a token.
+
+**Confirms:** (1) fails with `confirm_token_expired`, and the web UI shows nothing changed. (2) answers `state_changed`
+with a new preview (or `no_change`, if your change by hand was the one asked for), and again nothing but your own change
+shows. (3) answers `applied`, the web UI shows the new value, and the server's log says `accepted: True`. (4) fails with
+`confirm_token_used`. (5) answers `no_change`.
+
+**Contradicts:** `accepted: False` or `accepted: None` in the log while the web UI shows the change was made (the answer
+does not mean what AR-018 says). `not_applied` while the web UI shows it was made, or `applied` while it does not (the
+read-back does not mean what AR-019 says, or needs longer). Any change after (1), (2), or (4) is a defect in the server,
+not in an assumption: stop the pass and switch the write tools off.
+
+**Undo:** Use the tool to set the value back, with its own preview and confirmation, and check it in the web UI.
+
+**Record:** AR-018 and AR-019, with the tool that was used, `accepted`, `router_needs_seconds` if it was given, and how
+long the change took to show. AR-018 on this one service does not cover a mode without a service: say so in the note.
+
+**Result:** not run.
+
+<!-- Each write tool adds one step under its own comment: "### Write step: <tool name>", with the same parts. -->
+
+<!-- block or unblock a client -->
+
+<!-- guest network on or off -->
+
+<!-- LEDs on or off -->
+
+<!-- port forward add or remove -->
+
+<!-- reboot the router or one node -->

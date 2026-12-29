@@ -130,6 +130,20 @@ def test_cli_sim_points_the_server_at_the_simulated_router(clean_env, monkeypatc
     assert _node_states(seen["topology"][0]) == ["stale"]
 
 
+def test_cli_sim_never_registers_write_tools(clean_env, monkeypatch):
+    # The simulator knows no writes, so the environment's flags do not reach it.
+    import asusrouter_mcp.server as server
+
+    clean_env.setenv("ASUSROUTER_ENABLE_WRITES", "true")
+    clean_env.setenv("ASUSROUTER_ENABLE_DISRUPTIVE", "true")
+    seen = []
+    real_build = server.build_server
+    monkeypatch.setattr(server, "build_server", lambda config: seen.append(config) or real_build(config))
+    monkeypatch.setattr("mcp.server.MCPServer.run", lambda self, *args, **kwargs: None)
+    assert cli.main(["sim"]) == 0
+    assert [(c.enable_writes, c.enable_disruptive) for c in seen] == [(False, False)]
+
+
 def test_cli_sim_http_spelling(clean_env, monkeypatch):
     seen = []
     monkeypatch.setattr(cli.remote, "serve_http", lambda mcp, cfg: seen.append(cfg))

@@ -1,7 +1,7 @@
 # Hardware validation checklist
 
 Every router behaviour this server relies on that it could not take from documentation is in the registry
-(`src/asusrouter_mcp/assumptions.py`, ids `AR-001` to `AR-017`). Each starts as `simulator-only`: it came from one
+(`src/asusrouter_mcp/assumptions.py`, ids `AR-nnn`). Each starts as `simulator-only`: it came from one
 read-only capture of one ZenWiFi BT8 router with one ZenWiFi BD5 node, replayed through a simulator. This checklist is
 how each one is confirmed or overturned against a real router.
 
@@ -12,6 +12,8 @@ deferred, and step 24 was added after the pass. [Results](#results) has the outc
 It is run by a person at the router together with an assistant, one step at a time. Each step stands alone: it says
 which ids it verifies, what to do, what to compare it with in the router's web UI, what result confirms the claim, what
 result contradicts it, and how to record the outcome. Nothing in this checklist changes the router's configuration.
+What the write tools rely on is checked separately, in [HARDWARE_VALIDATION_WRITES.md](HARDWARE_VALIDATION_WRITES.md),
+whose every step does.
 
 If you are not the owner and you run any of it against your own router, a report is the most useful contribution you can
 make: open a hardware report ([CONTRIBUTING.md](CONTRIBUTING.md)) with the step numbers, what you saw, and no real
@@ -25,8 +27,8 @@ addresses.
 2. The assistant can call the six tools (`asusrouter_get_status`, `asusrouter_list_clients`,
    `asusrouter_get_topology`, `asusrouter_get_wan`, `asusrouter_get_wifi`, `asusrouter_get_firmware`), and the person
    has the router's web UI open in a browser.
-3. **The v2 write issues stay held until this pass is done and the owner releases them.** Nothing here prepares or
-   enables a write, and `ASUSROUTER_ENABLE_WRITES` and `ASUSROUTER_ENABLE_DISRUPTIVE` stay unset.
+3. **The write tools stay off while this checklist runs.** Nothing here prepares or enables a write, and
+   `ASUSROUTER_ENABLE_WRITES` and `ASUSROUTER_ENABLE_DISRUPTIVE` stay unset. They have their own pass, after this one.
 
 ### Ground rules
 

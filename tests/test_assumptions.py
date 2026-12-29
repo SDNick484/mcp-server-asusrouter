@@ -7,8 +7,10 @@ assumptions.py is the source of truth. This fails when:
 - the README cites an id that is not in the registry, or leaves one out (it lists every unconfirmed behaviour a
   reader is trusting).
 
-- HARDWARE_VALIDATION.md has a step for every id, each step has the parts a person at the router needs, the table of
-  which step confirms what agrees with the steps, and the checklist is read-only and uses placeholders only.
+- HARDWARE_VALIDATION.md or HARDWARE_VALIDATION_WRITES.md has a step for every id, each step has the parts a person at
+  the router needs, the table of which step confirms what agrees with the steps, and both use placeholders only.
+- HARDWARE_VALIDATION.md is read-only. HARDWARE_VALIDATION_WRITES.md is the one that changes the router: it says how to
+  undo each change, and has exactly one step per write tool.
 """
 
 from __future__ import annotations
@@ -95,7 +97,8 @@ def test_citations_use_the_marker():
 
 README = ROOT / "README.md"
 CHECKLIST = ROOT / "HARDWARE_VALIDATION.md"
-DOCS = [README, ROOT / "CHANGELOG.md", ROOT / "docs" / "OUT_OF_SCOPE.md", CHECKLIST]
+WRITE_CHECKLIST = ROOT / "HARDWARE_VALIDATION_WRITES.md"
+DOCS = [README, ROOT / "CHANGELOG.md", ROOT / "docs" / "OUT_OF_SCOPE.md", CHECKLIST, WRITE_CHECKLIST]
 
 
 def test_readme_cites_only_real_ids():
@@ -116,9 +119,17 @@ def test_readme_table_gives_each_assumption_its_registry_status():
     assert rows == {a.id: f"`{a.status}`" for a in ASSUMPTIONS}
 
 
-def test_checklist_table_gives_each_assumption_its_registry_status():
+def write_table() -> list[tuple[str, str, str]]:
+    """The write checklist's rows: id, the names of its write steps, and its status."""
+    section = WRITE_CHECKLIST.read_text(encoding="utf-8").split("## Which write step confirms what", 1)[1]
+    return re.findall(r"^\| (AR-\d{3}) \| ([^|]+) \| (\S+) \|$", section.split("\n## ", 1)[0], re.M)
+
+
+def test_the_checklist_tables_give_each_assumption_its_registry_status():
     rows = dict(re.findall(r"^\| (AR-\d{3}) \| [\d, ]+ \| (\S+) \|", CHECKLIST.read_text(encoding="utf-8"), re.M))
-    assert rows == {a.id: f"`{a.status}`" for a in ASSUMPTIONS}
+    write_rows = {ar: status for ar, _, status in write_table()}
+    assert not set(rows) & set(write_rows), "an id is confirmed by one of the two checklists, not by both"
+    assert rows | write_rows == {a.id: f"`{a.status}`" for a in ASSUMPTIONS}
 
 
 def test_changelog_does_not_undercount_the_registry():
@@ -137,7 +148,7 @@ def test_docs_have_no_en_or_em_dashes():
         assert not re.search("[\u2013\u2014]", text), f"{path.name}: use a comma, colon, or period instead of a dash"
 
 
-@pytest.mark.parametrize("doc", [README, CHECKLIST], ids=lambda p: p.name)
+@pytest.mark.parametrize("doc", [README, CHECKLIST, WRITE_CHECKLIST], ids=lambda p: p.name)
 def test_docs_use_placeholders_only(doc):
     text = doc.read_text(encoding="utf-8")
     allowed = ("192.0.2.", "198.51.100.", "203.0.113.", "127.0.0.1", "0.0.0.0", "172.17.0.1")
@@ -170,7 +181,7 @@ def test_readme_names_every_tool_and_setting():
 def test_readme_links_the_checklist():
     text = README.read_text(encoding="utf-8")
     assert (ROOT / "HARDWARE_VALIDATION.md").exists()
-    assert "(HARDWARE_VALIDATION.md)" in text
+    assert "(HARDWARE_VALIDATION.md)" in text and "(HARDWARE_VALIDATION_WRITES.md)" in text
     assert "checklist follows" not in text, "the checklist exists now: say so, do not promise it"
 
 
@@ -202,20 +213,24 @@ KINDS = (
 )
 
 
-def checklist_steps() -> dict[int, dict[str, str]]:
-    """Each step's parts by number: ``{"title": ..., "Verifies": ..., "Kind": ..., ...}``."""
-    text = CHECKLIST.read_text(encoding="utf-8")
-    matches = list(STEP.finditer(text))
-    steps: dict[int, dict[str, str]] = {}
+def step_parts(text: str, heading: re.Pattern[str]) -> list[dict[str, str]]:
+    """Each step's parts, in order: ``{"key": ..., "title": ..., "Verifies": ..., "Kind": ..., ...}``."""
+    matches = list(heading.finditer(text))
+    steps: list[dict[str, str]] = []
     for i, match in enumerate(matches):
         body = text[match.end() : matches[i + 1].start() if i + 1 < len(matches) else len(text)]
-        parts = {"title": match.group(2)}
+        parts = {"key": match.group(1), "title": match.group(match.lastindex or 1)}
         found = list(re.finditer(r"^\*\*(\w+):\*\*[ \t]*", body, re.M))
         for j, part in enumerate(found):
             end = found[j + 1].start() if j + 1 < len(found) else len(body)
             parts[part.group(1)] = body[part.end() : end].strip()
-        steps[int(match.group(1))] = parts
+        steps.append(parts)
     return steps
+
+
+def checklist_steps() -> dict[int, dict[str, str]]:
+    """The read-only checklist's steps by number."""
+    return {int(parts["key"]): parts for parts in step_parts(CHECKLIST.read_text(encoding="utf-8"), STEP)}
 
 
 def verified_by_step() -> dict[str, set[int]]:
@@ -236,10 +251,13 @@ def test_checklist_steps_are_numbered_in_order_and_have_every_part():
 
 
 def test_every_assumption_has_a_checklist_step():
-    cited = cited_in([CHECKLIST])
-    assert cited <= set(BY_ID), f"the checklist cites ids that are not in the registry: {cited - set(BY_ID)}"
-    missing = set(BY_ID) - set(verified_by_step())
-    assert not missing, f"no step lists {sorted(missing)} on its Verifies line: add one to HARDWARE_VALIDATION.md"
+    cited = cited_in([CHECKLIST, WRITE_CHECKLIST])
+    assert cited <= set(BY_ID), f"a checklist cites ids that are not in the registry: {cited - set(BY_ID)}"
+    missing = set(BY_ID) - set(verified_by_step()) - set(verified_by_write_step())
+    assert not missing, (
+        f"no step lists {sorted(missing)} on its Verifies line: add one to HARDWARE_VALIDATION.md, or to "
+        "HARDWARE_VALIDATION_WRITES.md if only a write relies on it"
+    )
 
 
 def test_each_step_says_what_kind_it_is():
@@ -278,18 +296,88 @@ def test_the_table_agrees_with_the_steps():
     assert table == verified_by_step(), "the table and the steps' Verifies lines disagree"
 
 
-def test_the_checklist_starts_with_the_preconditions_and_the_held_writes():
+def test_the_checklist_starts_with_the_preconditions_and_the_write_tools_off():
     text = CHECKLIST.read_text(encoding="utf-8")
     before = text.split("### Step 1:", 1)[0]
     assert "doctor --login" in before
-    assert "v2 write issues stay held" in before
+    assert "The write tools stay off while this checklist runs" in before
+    assert "`ASUSROUTER_ENABLE_WRITES` and `ASUSROUTER_ENABLE_DISRUPTIVE` stay unset" in before
     assert text.index("## Before you start") < text.index("## Steps")
+
+
+# Not in either checklist: the endpoints, and the actions that are never here at any version.
+NAMED_NOWHERE = (
+    "apply.cgi",
+    "applyapp.cgi",
+    "netool.cgi",
+    "set_ledg.cgi",
+    "get_diag_",
+    "factory reset",
+)
 
 
 def test_the_checklist_changes_nothing_on_the_router():
     # Read-only: it names no write endpoint, no never-ever action, and no write setting turned on.
     text = CHECKLIST.read_text(encoding="utf-8").lower()
-    for forbidden in ("apply.cgi", "applyapp.cgi", "netool.cgi", "set_ledg.cgi", "get_diag_", "factory reset"):
+    for forbidden in (*NAMED_NOWHERE, "confirm_token", "write step:"):
         assert forbidden not in text, forbidden
     assert "no step asks" in text and "save a setting" in text
     assert "ASUSROUTER_ENABLE_WRITES=true" not in CHECKLIST.read_text(encoding="utf-8")
+
+
+# --- HARDWARE_VALIDATION_WRITES.md: the one that changes the router -----------------------------------------------
+
+WRITE_STEP = re.compile(r"^### Write step: (.+)$", re.M)
+WRITE_PARTS = ("Verifies", "Kind", "Before", "Do", "Confirms", "Contradicts", "Undo", "Record", "Result")
+WRITE_KINDS = ("changes a setting", "changes a setting, service interruption", "reboot")
+FRAMEWORK_STEP = "the framework"
+
+
+def write_steps() -> dict[str, dict[str, str]]:
+    """The write checklist's steps by name: ``the framework``, then one per write tool."""
+    steps = step_parts(WRITE_CHECKLIST.read_text(encoding="utf-8"), WRITE_STEP)
+    assert len({s["key"] for s in steps}) == len(steps), "two write steps have the same name"
+    return {s["key"]: s for s in steps}
+
+
+def verified_by_write_step() -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for name, parts in write_steps().items():
+        for ar in ID.findall(parts.get("Verifies", "")):
+            out.setdefault(ar, set()).add(name)
+    return out
+
+
+def test_there_is_one_write_step_per_write_tool_after_the_framework_one():
+    from .test_write_tools import WRITE_TOOLS
+
+    assert list(write_steps())[0] == FRAMEWORK_STEP
+    assert set(write_steps()) == {FRAMEWORK_STEP, *WRITE_TOOLS}
+
+
+def test_every_write_step_has_every_part_its_undo_included():
+    for name, parts in write_steps().items():
+        missing = [p for p in WRITE_PARTS if not parts.get(p)]
+        assert not missing, f"write step {name!r} lacks {missing}"
+        assert parts["Kind"].split(".")[0].strip() in WRITE_KINDS, f"write step {name!r}: Kind is one of {WRITE_KINDS}"
+        ids = set(ID.findall(parts["Verifies"]))
+        assert ids <= set(ID.findall(parts["Record"])), f"write step {name!r}: Record must name each id it changes"
+        assert ids or "not tied to an AR id" in parts["Verifies"], f"write step {name!r}: say 'not tied to an AR id'"
+
+
+def test_the_write_table_agrees_with_the_write_steps():
+    rows = write_table()
+    table = {ar: {name.strip() for name in names.split(",")} for ar, names, _ in rows}
+    assert len(rows) == len(table), "one row per id"
+    assert table == verified_by_write_step(), "the table and the write steps' Verifies lines disagree"
+
+
+def test_the_write_checklist_opens_with_a_warning_a_way_back_and_switching_it_off_again():
+    text = WRITE_CHECKLIST.read_text(encoding="utf-8")
+    before = text.split("### Write step:", 1)[0]
+    assert before.split("\n\n")[1].startswith("**Every step here changes the router.**")
+    for phrase in ("A way back", "ASUSROUTER_ENABLE_WRITES=true", "take both lines out again", "Preview first"):
+        assert phrase in before, phrase
+    assert not STEP.search(text), "numbered steps belong to the read-only checklist"
+    for forbidden in NAMED_NOWHERE:
+        assert forbidden not in text.lower(), forbidden

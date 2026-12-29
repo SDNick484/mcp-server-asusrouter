@@ -1,5 +1,5 @@
 """``asusrouter_get_firmware``: per node, the current version and whether an update is available, plus the router's
-last check state (spec section 6). It never requests a check: that is a write, and v1 has no write path.
+last check state (spec section 6). It never requests a check: that is a write.
 Group ``firmware``: ``detect_firmware.asp`` and the AiMesh node list from ``ajax_onboarding.asp``.
 
 What the router says per node is its own ``fwver`` (current) and ``newfwver`` (the build it offers, empty when none).

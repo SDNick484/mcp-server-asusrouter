@@ -150,3 +150,54 @@ def test_combine_is_stale_when_any_part_is():
     assert combine([fresh, stale, Freshness(True, 10.0, "unreachable")]) == Freshness(True, 40.0, "backing_off")
     assert combine([fresh, Freshness(False, 12.0, None)]) == Freshness(False, 12.0, None)
     assert combine([]) == Freshness(False, 0.0, None)
+
+
+# --- expire: a write changed the router ---------------------------------------------------------------------------
+
+
+async def test_expire_makes_the_next_get_fetch_however_fresh_the_value(clock):
+    cache, fetch = TtlCache(clock=clock), Counter()
+    assert await cache.get("wan", 30, fetch) == (1, Freshness(False, 0.0, None))
+    cache.expire()
+    assert (await cache.get("wan", 30, fetch))[0] == 2
+    assert (await cache.get("wan", 30, fetch))[0] == 2  # and that one is cached again
+
+
+async def test_an_expired_value_is_still_the_stale_fallback(clock):
+    cache, fetch = TtlCache(clock=clock), Counter()
+    await cache.get("wan", 30, fetch)
+    cache.expire()
+    clock.advance(5)
+    fetch.raise_next = Unreachable()
+    assert await cache.get("wan", 30, fetch) == (1, Freshness(True, 5.0, "unreachable"))
+
+
+async def test_a_fetch_running_at_the_expiry_is_not_joined_and_never_overwrites_a_newer_value(clock):
+    cache = TtlCache(clock=clock)
+    gate = asyncio.Event()
+    before = asyncio.ensure_future(cache.get("wan", 30, lambda: _held(gate, "before the write")))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)  # the call has started its fetch, and the fetch is waiting for the router
+    cache.expire()
+    fetch = Counter()
+    assert (await cache.get("wan", 30, fetch))[0] == 1
+    gate.set()
+    await before
+    assert (await cache.get("wan", 30, fetch))[0] == 1 and fetch.calls == 1
+
+
+async def test_a_fetch_running_at_the_expiry_is_stored_as_expired(clock):
+    cache = TtlCache(clock=clock)
+    gate = asyncio.Event()
+    before = asyncio.ensure_future(cache.get("wan", 30, lambda: _held(gate, "before the write")))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)  # the call has started its fetch, and the fetch is waiting for the router
+    cache.expire()
+    gate.set()
+    await before
+    assert (await cache.get("wan", 30, Counter()))[0] == 1
+
+
+async def _held(gate: asyncio.Event, value: str) -> str:
+    await gate.wait()
+    return value

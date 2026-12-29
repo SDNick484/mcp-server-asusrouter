@@ -1,9 +1,10 @@
-"""The MCP server: six read-only tools, one per module under ``reads/``, registered in a fixed order.
+"""The MCP server: six read-only tools, one per module under ``reads/``, registered in a fixed order, then the write
+tools the owner enabled, one per module under ``write_tools/`` (none by default).
 
 How a decorated function becomes a tool the model can call:
   - ``@mcp.tool(...)`` registers it; it then appears in the client's ``tools/list``.
   - ``@tier(...)``, directly under it, says what the tool can do, so an automated caller can be refused
-    what it may not do. Every tool here is ``read``: v1 has no write path.
+    what it may not do. The read tools are ``read``; a write tool never is.
   - The docstring becomes the tool's description, the signature its input schema, and the return type
     (a TypedDict) its output schema.
 
@@ -19,15 +20,22 @@ from typing import Final
 
 from mcp.server import MCPServer
 
-from . import __version__, reads
+from . import __version__, reads, write_tools
 from .config import Config
 from .context import AppContext, make_context
 from .tools import trim_tools
 
-INSTRUCTIONS = (
-    "Read-only view of a stock ASUSWRT router and its AiMesh nodes: who is on the network and where they "
+_VIEW = (
+    "view of a stock ASUSWRT router and its AiMesh nodes: who is on the network and where they "
     "are attached, whether the mesh is healthy, what the WAN is doing, how the radios are set, and whether "
-    "firmware is current. Call asusrouter_get_status first. Nothing here changes the router."
+    "firmware is current. Call asusrouter_get_status first."
+)
+INSTRUCTIONS = f"Read-only {_VIEW} Nothing here changes the router."
+# When at least one write tool is registered.
+WRITE_INSTRUCTIONS = (
+    f"A {_VIEW} The tools that take a confirm_token change the router. Called without it they only preview: show the "
+    "person the preview, and call again with the token only once they agree. Never repeat a change whose answer is "
+    "unconfirmed without a new preview."
 )
 
 # The order tools/list gives them in: reads.MODULES registers them in this order.
@@ -56,9 +64,13 @@ def build_server(config: Config, *, context: AppContext | None = None) -> MCPSer
             if ctx.data is not None:
                 await ctx.data.close()  # Logout.asp when logged in, then close the session
 
-    mcp = MCPServer("asusrouter", version=__version__, instructions=INSTRUCTIONS, lifespan=lifespan)
+    writers = write_tools.enabled(config)  # empty unless ASUSROUTER_ENABLE_WRITES is on
+    instructions = WRITE_INSTRUCTIONS if writers else INSTRUCTIONS
+    mcp = MCPServer("asusrouter", version=__version__, instructions=instructions, lifespan=lifespan)
     for module in reads.MODULES:
         module.register(mcp, ctx)
+    for writer in writers:
+        writer.register(mcp, ctx)
     # Every tool is registered by now: shorten what tools/list sends (see tools.py).
     trim_tools(mcp)
     return mcp

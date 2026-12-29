@@ -30,6 +30,8 @@ class Config:
     allow_insecure_http: bool = False
     show_wan_addresses: bool = False
     system_label: str = "default"
+    enable_writes: bool = False  # register the write tools and build the client's write path (spec section 11)
+    enable_disruptive: bool = False  # and the ones that reboot something; does nothing without enable_writes
     http_bind: str = DEFAULT_HTTP_BIND
     http_port: int = DEFAULT_HTTP_PORT
     http_path: str = DEFAULT_HTTP_PATH
@@ -99,6 +101,8 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         allow_insecure_http=insecure,
         show_wan_addresses=_flag(env.get("ASUSROUTER_SHOW_WAN_ADDRESSES")),
         system_label=_text(env, "ASUSROUTER_SYSTEM_LABEL") or "default",
+        enable_writes=_flag(env.get("ASUSROUTER_ENABLE_WRITES")),
+        enable_disruptive=_flag(env.get("ASUSROUTER_ENABLE_DISRUPTIVE")),
         http_bind=_text(env, "MCP_HTTP_BIND") or DEFAULT_HTTP_BIND,
         http_port=_port(env, "MCP_HTTP_PORT", DEFAULT_HTTP_PORT, problems),
         http_path=_text(env, "MCP_HTTP_PATH") or DEFAULT_HTTP_PATH,
