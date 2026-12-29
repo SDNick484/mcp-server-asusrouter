@@ -58,6 +58,7 @@ One row per id. An id is listed here or in the read-only checklist, never in bot
 | AR-020 | asusrouter_set_client_block | `simulator-only` |
 | AR-022 | asusrouter_set_guest_network | `simulator-only` |
 | AR-024 | asusrouter_set_leds | `simulator-only` |
+| AR-026 | asusrouter_set_port_forward | `simulator-only` |
 
 ## Write steps
 
@@ -223,5 +224,47 @@ device. If a node differs from how you found it, set it on the web UI's AiMesh p
 **Result:** not run.
 
 <!-- port forward add or remove -->
+
+### Write step: asusrouter_set_port_forward
+
+**Verifies:** AR-026.
+
+**Kind:** changes a setting, service interruption
+
+**Before:** A rule made here is reachable from the internet until it is removed, so point it at a device on your LAN
+with nothing listening on the port you use, and do the whole step in one sitting. In the web UI, open WAN, Virtual
+Server / Port Forwarding. Write down whether it is on, and every rule, column by column, in a place outside the
+repository. Switch it on if it is off (its rules then take effect: check them first). If there are no rules, add by hand
+one with a port range and one with only the required fields, so that the list the tool reads has both.
+
+**Do:** (1) Preview an add:
+`external_port` 50080, `protocol` TCP, a `lan_ip` of the device above, `internal_port` 80, `name` `validation`. Compare
+`current.rules` with the web UI, row by row. (2) Confirm it, and reload the web UI page. (3) With a listener started on
+the device's port 80, connect to port 50080 of the WAN address from a connection outside your network, then stop the
+listener. (4) Remove the rule with the tool. (5) Add a range, `external_port` `50090:50095` with no `internal_port`,
+check how the web UI shows it, and remove it. (6) Switch port forwarding off in the web UI, ask for the add again, then
+switch it back.
+
+**Confirms:** (1) every rule reads as the web UI shows it. (2) answers `applied`, the web UI shows the one new rule with
+its name, ports, address, and protocol in the right columns, and every other rule unchanged. (3) the connection reaches
+the listener. (4) answers `applied`, the rule is gone, every other rule is unchanged, and the outside connection now
+fails. (5) the web UI shows one range rule, and removing it leaves the others. (6) the add answers `write_refused`,
+saying port forwarding is off.
+
+**Contradicts:** (1) a `write_refused` about the list, or rules that differ from the web UI: the list is stored in
+another form; write down the refusal and which column or character it was, without the values. (2) `not_applied` or
+`applied` without the rule in the web UI, a rule with columns shifted, or another rule changed or gone: stop, restore
+the rules by hand or from the saved settings file, and switch the write tools off. (3) no connection although the web
+UI shows the rule (check first that the WAN address is public): saving and `restart_firewall` did not put it into
+effect. (5) the range is shown or applied as something else. (6) the add is offered: `vts_enable_x` does not say what
+the switch is.
+
+**Undo:** Remove both rules with the tool, or in the web UI if it refuses. Remove any rule added by hand, put the
+on or off switch back as it was, and compare the page with what you wrote down.
+
+**Record:** AR-026, with how each part went, whether the web UI's own rules carried a trailing column, and, for the
+rules you made by hand, how the tool showed them.
+
+**Result:** not run.
 
 <!-- reboot the router or one node -->

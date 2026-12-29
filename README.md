@@ -802,6 +802,7 @@ client's internet access, guest networks, LEDs, port forwards, and reboots.
 | `asusrouter_set_client_block` | One client's internet access, blocked or not | `everyday` | no |
 | `asusrouter_set_guest_network` | Switches an existing guest network on or off. The radios restart. | `everyday` | no |
 | `asusrouter_set_leds` | The router's LEDs, on or off | `everyday` | no |
+| `asusrouter_set_port_forward` | Adds or removes one port forwarding rule, so it opens or closes a LAN service to the internet. | `costly` | no |
 
 Every write tool works the same way:
 
@@ -939,6 +940,39 @@ a change. A preview, trimmed to these fields:
 ```
 
 <!-- port forward add or remove -->
+
+### asusrouter_set_port_forward
+
+Adds or removes exactly one port forwarding rule on the primary WAN. **A rule makes a service on your network reachable
+by anyone on the internet**, so read the preview's `effect`: it names the device (address, and name when the client list
+has one) and the port. Being `costly`, the tool also asks you to confirm in your MCP client, on the preview and on the
+confirmation; a client that cannot ask is refused.
+
+| Argument | What it is |
+|---|---|
+| `action` | `add` or `remove`. |
+| `external_port` | The port the internet connects to: one port (`8080`), or one range (`8000:8010`). |
+| `protocol` | `TCP`, `UDP`, or `BOTH`. |
+| `lan_ip` | `add` only: the device's address, inside the router's LAN subnet. |
+| `internal_port` | `add` only: the device's port, when it differs from `external_port`. Not with a range. |
+| `name` | `add` only: 1 to 30 letters, digits, spaces, dots, hyphens, or underscores. |
+
+For example, `action: "add", external_port: "8080", protocol: "TCP", lan_ip: "192.0.2.21", internal_port: 80, name:
+"camera"` previews the rule `camera: TCP 8080 -> 192.0.2.21:80`. A rule added this way accepts any source address.
+
+What it refuses, sending nothing:
+
+- an address that is outside the LAN subnet, is the router's own, or is the subnet's network or broadcast address, and
+  any address when the subnet cannot be read
+- a port that overlaps an existing rule on the same protocol, whatever that rule's source address
+- adding while port forwarding is switched off: the tool never switches it on or off. Removing still works
+- removing a port that more than one rule covers, or only a rule with another range or protocol covers
+- any change when the router's rule list holds something this server cannot send back exactly as it was, such as a name
+  with an apostrophe or an accented letter: edit such rules in the web UI
+
+Every other rule goes back byte for byte. Adding a rule that is already there, or removing a port nothing forwards,
+answers `no_change`. Rules of a second WAN (dual WAN load balance) are neither read nor changed. How the router stores
+and applies the list is not confirmed on hardware (AR-026).
 
 <!-- reboot the router or one node -->
 
@@ -1089,6 +1123,7 @@ library's source and a synthetic fixture alone.
 | AR-020 | One client is blocked by its entry (type 2) in the router's parental control lists while the master switch is on, and the lists can be saved together with `restart_firewall`. | low | `simulator-only` |
 | AR-022 | On firmware that keeps its networks as profiles (`mtlancfg` in `rc_support`, entries in `sdn_rl`), a guest network is a `Guest` or `LEGACY` profile, and changing its flag there and on its AP group, then restarting the radios and that profile, switches it and nothing else. | low | `simulator-only` |
 | AR-024 | `led_val` is the router's LED switch (0 off, 1 on), `start_ctrl_led` puts it into effect, and the router's AiMesh entry reports and follows it. Whether the nodes' LEDs follow is not assumed. | low | `simulator-only` |
+| AR-026 | The port forwards are one `vts_rulelist` text of `<name>external>ip>internal>protocol>source` rows, a range written `low:high`, saved whole and applied by restarting the firewall, and `lan_ipaddr` with `lan_netmask` is the LAN subnet. | low | `simulator-only` |
 
 The [hardware checklist](HARDWARE_VALIDATION.md) has a step for each id a read relies on, read-only, saying what to
 compare with the web UI and what confirms or contradicts it, and under each step what the pass saw. What only a write
