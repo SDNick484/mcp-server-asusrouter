@@ -79,9 +79,10 @@ shows. (3) answers `applied`, the web UI shows the new value, and the server's l
 `confirm_token_used`. (5) answers `no_change`.
 
 **Contradicts:** `accepted: False` or `accepted: None` in the log while the web UI shows the change was made (the answer
-does not mean what AR-018 says). `not_applied` while the web UI shows it was made, or `applied` while it does not (the
-read-back does not mean what AR-019 says, or needs longer). Any change after (1), (2), or (4) is a defect in the server,
-not in an assumption: stop the pass and switch the write tools off.
+does not mean what AR-018 says). `not_applied` with the old value still in the web UI: the router may want the request
+as JSON, the form the library's 2.0.3 sends (see AR-018's entry in the registry). `not_applied` while the web UI shows
+it was made, or `applied` while it does not (the read-back does not mean what AR-019 says, or needs longer). Any change
+after (1), (2), or (4) is a defect in the server, not in an assumption: stop the pass and switch the write tools off.
 
 **Undo:** Use the tool to set the value back, with its own preview and confirmation, and check it in the web UI.
 

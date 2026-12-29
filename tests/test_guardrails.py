@@ -21,7 +21,11 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "asusrouter_mcp"
 
-WRITE_ENDPOINTS = r"apply\.cgi|applyapp\.cgi|netool\.cgi|set_ledg\.cgi|get_diag_"
+WRITE_ENDPOINTS = (
+    r"apply\.cgi|applyapp\.cgi|netool\.cgi|set_ledg\.cgi|get_diag_"
+    # The other endpoints the asusrouter library writes to or runs something with (AREndpoint, 2.0.3).
+    r"|start_apply\.htm|chpass\.cgi|clean_ddns\.cgi|unreg_ASUSDDNS\.cgi|dns_ping\.cgi|ookla_speedtest"
+)
 # The request fields that say what the router runs. A write tool sets them through WriteAction, never by name.
 WRITE_FIELDS = r"rc_service|action_mode"
 # Never at any version: firmware flash, factory reset, AiMesh rebuild or node removal, admin credential change.
@@ -29,8 +33,21 @@ NEVER_ACTIONS = (
     r"restore_?default|factory_?reset|reset_?to_?default|upgrade\.cgi|start_?upgrade|firmware_?flash"
     r"|flash_?firmware|rebuild_?aimesh|aimesh_?rebuild|remove_?node|amas_?remove|amas_?rebuild"
     r"|change_?password"  # (the nvram credential keys are kept out by allowlist.SECRET_KEY instead)
-    # The names the asusrouter library has for them (asusrouter.modules.system.AsusSystem, 1.21.4).
-    r"|firmware_?upgrade|upgrade_?firmware|(re)?start_(webs_)?upgrade|stop_upgrade|re_reconnect|chpass|ob_selection"
+    # The names the asusrouter library has for them (LIBRARY_NEVER below, and what the installed version adds).
+    r"|reset_default|firmware_?upgrade|upgrade_?firmware|(re)?start_(webs_)?upgrade|stop_upgrade|re_reconnect|chpass|ob_selection"
+)
+# The values asusrouter 1.21.4 has for those actions (asusrouter.modules.system.AsusSystem, gone in 2.0). Written out,
+# because the installed version no longer names all of them: a router still knows them.
+LIBRARY_NEVER = (
+    "ob_selection",
+    "re_reconnect",
+    "firmware_upgrade",
+    "restart_upgrade",
+    "start_upgrade",
+    "stop_upgrade",
+    "start_webs_upgrade",
+    "restart_chpass",
+    "reset_default",  # not in 1.21.4: 2.0.3 lists it in a comment as the AiMesh one (modules/common/command.py)
 )
 
 
@@ -189,10 +206,22 @@ def test_the_never_scan_would_catch_one(tmp_path):
 
 def test_the_never_scan_knows_the_librarys_names():
     # If a new version of the library names one of these actions differently, the scan has to learn the name.
-    from asusrouter.modules.system import AsusSystem
+    from asusrouter.modules.common.command import ARActionMode, ARService
 
-    never = {s.name for s in AsusSystem if re.search(r"UPGRADE|REBUILD|CHPASS|ADD_NODE", s.name)}
-    assert never and not [n for n in never if not re.search(NEVER_ACTIONS, AsusSystem[n].value)]
+    names = r"UPGRADE|REBUILD|CHPASS|ADD_NODE|RESET_DEFAULT"
+    never = {m.value for enum in (ARActionMode, ARService) for m in enum if re.search(names, m.name)}
+    assert {"ob_selection", "re_reconnect", "start_upgrade", "chpass"} <= never  # both enums were really searched
+    assert not [value for value in (*LIBRARY_NEVER, *sorted(never)) if not re.search(NEVER_ACTIONS, value)]
+
+
+def test_the_write_scan_knows_the_librarys_write_endpoints():
+    # The same for the endpoints: whatever the installed version does not call a read (or the session's own) is scanned.
+    from asusrouter.modules.endpoint import AREndpoint, is_read_endpoint
+
+    session = {AREndpoint.UNKNOWN, AREndpoint.LOGIN, AREndpoint.LOGOUT}
+    others = {e.value for e in AREndpoint if e not in session and not is_read_endpoint(e)}
+    assert {"applyapp.cgi", "set_ledg.cgi", "start_apply.htm"} <= others
+    assert not [value for value in sorted(others) if not re.search(WRITE_ENDPOINTS, value)]
 
 
 def test_the_allowlist_has_no_write_endpoint():

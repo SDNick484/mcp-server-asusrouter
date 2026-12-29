@@ -276,9 +276,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "mode. The router saves the settings, runs the service, and answers a JSON object whose run_service repeats "
         "the service it accepted, with restart_needed_time as its estimate in seconds. A mode without a service names "
         "none.",
-        "The asusrouter library's source, 1.21.4: asusrouter.asusrouter async_api_command (lines 519 to 535) and "
-        "async_api_load (lines 499 to 502), and asusrouter.modules.service async_call_service (lines 14 to 82). The "
-        "library sends some values as numbers. No change has ever been sent to a router by this server.",
+        "The asusrouter library's source, 1.21.4: asusrouter.asusrouter async_api_command (lines 519 to 533, "
+        "str(commands)), and asusrouter.modules.service async_call_service (lines 15 to 79). 2.0.3 differs: the same "
+        "endpoint, fields, and percent-encoding, but the body is compact JSON with the mode first "
+        "(asusrouter.modules.endpoint build_push_request, lines 191 to 204), and an answer without run_service counts "
+        "as accepted unless its modify is false (asusrouter.modules.service.action read_service_result, lines 134 to "
+        "168). Neither says whether a router takes both forms. Both send some values as numbers. No change has ever "
+        "been sent to a router by this server.",
         "medium",
     ),
     Assumption(
@@ -287,7 +291,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "read-backs come 1, 4, and 10 seconds after it), and one that was not reads back with its old value. The "
         "read-back shows that the setting was saved, not that the service behind it finished restarting.",
         "Inferred from the library, which waits 5 seconds or the router's own estimate before it trusts a new state "
-        "(asusrouter 1.21.4, asusrouter.modules.service lines 65 to 70). Nothing observed confirms it.",
+        "(asusrouter 1.21.4, asusrouter.modules.service lines 65 to 70, and 2.0.3, asusrouter.modules.service.action "
+        "lines 150 to 153). For the LEDs, 2.0.3 polls for 3 seconds, because led_val reads blank for a moment "
+        "(asusrouter.modules.led.action lines 32 to 35). Nothing observed confirms it.",
         "low",
     ),
 )

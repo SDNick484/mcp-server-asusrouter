@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import logging
@@ -11,7 +12,8 @@ import sys
 from dataclasses import replace
 
 import pytest
-from asusrouter.modules.endpoint import EndpointControl, get_request_type
+from asusrouter.modules.endpoint import AREndpoint, get_endpoint_request_type
+from asusrouter.modules.service.action import build_service_request
 from mcp import Client
 
 from asusrouter_mcp import logsafe, server, writes
@@ -153,12 +155,23 @@ def allow(*actions: WriteAction, disruptive: bool = False) -> WriteAllowlist:
     return WriteAllowlist(actions, disruptive=disruptive)
 
 
-def test_the_request_is_the_template_in_the_librarys_form():
-    # ASSUMPTION AR-018: the library sends str(commands), service first and the mode last (modules/service.py).
+def test_the_request_is_the_template_in_the_form_of_the_librarys_1_21_4():
+    # ASSUMPTION AR-018: asusrouter 1.21.4 sends str(commands), service first and the mode last (modules/service.py).
+    # A literal, because the version installed now has no such function.
     body = allow(writeprobe.SET).build(writeprobe.SET, {"probe_val": "1"})
     assert body == str(SENT)
-    assert writes.WRITE_ENDPOINT == EndpointControl.COMMAND.value == WRITE_ENDPOINT
-    assert str(get_request_type(EndpointControl.COMMAND)).upper() == WritingClient._method(WRITE_ENDPOINT) == "POST"
+    assert list(SENT)[0] == "rc_service" and list(SENT)[-1] == "action_mode"
+
+
+def test_the_endpoint_the_method_and_the_fields_are_the_installed_librarys():
+    # ASSUMPTION AR-018: 2.0.3 writes the body as JSON, so only what it says is compared here, not how it is written.
+    assert writes.WRITE_ENDPOINT == AREndpoint.PUSH_DATA.value == WRITE_ENDPOINT
+    method = get_endpoint_request_type(AREndpoint.PUSH_DATA).value.upper()
+    assert method == WritingClient._method(WRITE_ENDPOINT) == "POST"
+    arguments = {k: v for k, v in SENT.items() if k not in ("rc_service", "action_mode")}
+    theirs = json.loads(build_service_request(SENT["rc_service"], arguments=arguments))
+    ours = ast.literal_eval(allow(writeprobe.SET).build(writeprobe.SET, {"probe_val": "1"}))
+    assert ours == theirs == SENT
 
 
 def test_a_mode_without_a_service_sends_no_service():

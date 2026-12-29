@@ -162,10 +162,10 @@ class WriteAllowlist:
         return {**action.fixed, **{name: params[name] for name in action.params}}
 
     def build(self, action: WriteAction, params: Mapping[str, str]) -> str:
-        """The request body: the library's own form, one object in Python's text form.
+        """The request body: one object in Python's text form, as the asusrouter library 1.21.4 sends it.
 
-        ASSUMPTION AR-018: ``asusrouter.asusrouter.async_api_command`` sends ``str(commands)``. ``_VALUE`` has no quote
-        or backslash, so the text form cannot be broken out of.
+        ASSUMPTION AR-018: that version's ``async_api_command`` sends ``str(commands)``. 2.0.3 sends the same fields as
+        JSON instead. ``_VALUE`` has no quote or backslash, so neither form could be broken out of.
         """
         body = {} if action.service is None else {_SERVICE_FIELD: action.service}
         return str({**body, **self.fields(action, params), _MODE_FIELD: action.mode})
