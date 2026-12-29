@@ -1,10 +1,11 @@
-"""parse.py: the library's endpoint readers over both fixture sets, the deny rule, and failures without bodies."""
+"""parse.py: the readers over both fixture sets, the deny rule, and failures without bodies."""
 
 from __future__ import annotations
 
 import json
 import logging
 import re
+from pathlib import Path
 
 import pytest
 
@@ -87,6 +88,19 @@ def test_update_clients_drops_non_mac_keys():
     assert parse_update_clients(text) == {"AA:BB:CC:00:00:09": {"mac": "aa:bb:cc:00:00:09", "name": "x"}}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<script>httpApi.hookGet('get_clientlist')</script>",
+        "originData = {customList: [], staticList: ''}\nnetworkmap_fullscan = 0;",  # pre-fromNetworkmapd firmware
+    ],
+)
+def test_update_clients_other_page_shapes_fail(text):
+    with pytest.raises(ParseFailed) as e:
+        parse_update_clients(text)
+    assert e.value.detail == {"endpoint": "update_clients.asp"}
+
+
 def test_update_clients_without_records_fails():
     with pytest.raises(ParseFailed) as e:
         parse_update_clients("<html>login</html>")
@@ -150,6 +164,30 @@ def test_devicemap_garbage_fails():
     assert e.value.detail == {"endpoint": "ajax_status.xml"}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<devicemap></devicemap>",
+        "<devicemap>words</devicemap>",
+        "<other><wan>1</wan></other>",
+        # An entity declaration is refused, not expanded.
+        '<!DOCTYPE d [<!ENTITY a "x">]><devicemap><sys>uptimeStr=&a;</sys></devicemap>',
+    ],
+)
+def test_devicemap_other_documents_fail(text):
+    with pytest.raises(ParseFailed) as e:
+        parse_devicemap(text)
+    assert e.value.detail == {"endpoint": "ajax_status.xml"}
+
+
+def test_devicemap_groups_are_always_there_and_single_elements_are_whole():
+    dm = parse_devicemap("<devicemap><usb>modem_enable=1</usb><first_wan>2</first_wan></devicemap>")
+    assert set(dm) == {"wan", "wan0", "wan1", "usb", "vpn", "sys", "qtn", "sim", "dhcp", "diag"}
+    assert dm["wan0"] == {"status": "2"}
+    # An element that occurs once is one value, not a string to index by character.
+    assert dm["usb"] == {"status": "modem_enable=1", "modem_enable": "1"}
+
+
 @pytest.mark.parametrize("set_name", SETS)
 def test_hooks(set_name):
     b = bundle(set_name)
@@ -167,6 +205,26 @@ def test_hook_garbage_fails():
     with pytest.raises(ParseFailed) as e:
         parse_hook("<html>login</html>")
     assert e.value.detail == {"endpoint": "appGet.cgi"}
+
+
+# --- parity with the asusrouter 1.21 readers ---------------------------------------------------------------------
+
+# The golden files are the complete output of these two parsers as the asusrouter 1.21.4 readers produced it from the
+# sanitised fixtures. asusrouter 2.x dropped both readers, so parse.py owns them and must give the same answer.
+GOLDEN = Path(__file__).parent / "golden"
+
+
+@pytest.mark.parametrize("set_name", SETS)
+@pytest.mark.parametrize(
+    "name,parse,fixture",
+    [
+        ("devicemap", parse_devicemap, "devicemap.xml"),
+        ("update_clients", parse_update_clients, "update_clients.txt"),
+    ],
+)
+def test_parity_with_the_1_21_readers(set_name, name, parse, fixture):
+    golden = json.loads((GOLDEN / f"{name}.{set_name}.json").read_text(encoding="utf-8"))
+    assert parse(read_fixture(set_name, fixture)) == golden
 
 
 # --- the deny rule ---------------------------------------------------------------------------------------------

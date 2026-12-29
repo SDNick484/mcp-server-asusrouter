@@ -1,0 +1,96 @@
+{
+ "dhcp": {
+  "dnsqmode": null
+ },
+ "diag": {
+  "dblog_enable": "0",
+  "dblog_remaining": "0"
+ },
+ "qtn": {
+  "state": null
+ },
+ "sim": {
+  "g3err_pin": null,
+  "imsi": null,
+  "isp": null,
+  "modem_act_provider": null,
+  "modem_sim_order": null,
+  "operation": null,
+  "pin_remaining_count": null,
+  "roaming": "0",
+  "roaming_imsi": null,
+  "rx_bytes": null,
+  "signal": null,
+  "state": null,
+  "tx_bytes": null
+ },
+ "sys": {
+  "uptimeStr": "Wed, 02 Dec 2026 16:17:27 -0800(2892999 secs since boot)"
+ },
+ "usb": {
+  "modem_enable": "1",
+  "status": "'[]'"
+ },
+ "vpn": {
+  "client1_errno": null,
+  "client1_state": null,
+  "client2_errno": null,
+  "client2_state": null,
+  "client3_errno": null,
+  "client3_state": null,
+  "client4_errno": null,
+  "client4_state": null,
+  "client5_errno": null,
+  "client5_state": null,
+  "vpnc_proto": "disable",
+  "vpnc_sbstate_t": "0",
+  "vpnc_state_t": "0",
+  "vpnd_state": "0"
+ },
+ "wan": {
+  "active_wan_unit": "0",
+  "auxstatus": "0",
+  "data_rate_info_2g": null,
+  "data_rate_info_5g": null,
+  "data_rate_info_5g_2": null,
+  "ddnsRet": ",200",
+  "ddnsUpdate": "1",
+  "diag_state": null,
+  "le_restart_httpd": null,
+  "line_state": null,
+  "link_internet": "2",
+  "monoClient": null,
+  "rssi_2g": null,
+  "rssi_5g": null,
+  "rssi_5g_2": null,
+  "sbstatus": "0",
+  "status": "2",
+  "wifi_hw_switch": "1",
+  "wlan0_radio_flag": "1",
+  "wlan1_radio_flag": "1",
+  "wlan2_radio_flag": "1",
+  "wlc0_state": null,
+  "wlc1_state": null,
+  "wlc2_state": null,
+  "wlc_sbstate": "0",
+  "wlc_state": "0"
+ },
+ "wan0": {
+  "auxstatus": "0",
+  "enable": "1",
+  "ipaddr": "203.0.113.4",
+  "realip_ip": "203.0.113.4",
+  "realip_state": "2",
+  "sbstatus": "0",
+  "status": "2"
+ },
+ "wan1": {
+  "auxstatus": "0",
+  "enable": "1",
+  "ipaddr": "0.0.0.0",
+  "realip_ip": null,
+  "realip_state": "0",
+  "sbstatus": "0",
+  "status": "4"
+ }
+}

@@ -6,7 +6,7 @@
 
 **Architecture:** our own small aiohttp client talks to the router through a read allowlist; the `asusrouter` library is used only to parse responses. A per-group TTL cache sits between the client and six read modules, each of which owns one tool and its TypedDict payload. A fake router serves sanitised fixtures for tests and a `sim` mode.
 
-**Tech Stack:** Python 3.12 to 3.14, `mcp>=2.3,<3` (`MCPServer`), `asusrouter>=1.21.3,<1.22` (readers only), `aiohttp`, `pytest` + `anyio`, ruff, mypy, setuptools.
+**Tech Stack:** Python 3.12 to 3.14, `mcp>=2.3,<3` (`MCPServer`), `asusrouter>=2.0.2,<2.1` (readers only), `aiohttp`, `pytest` + `anyio`, ruff, mypy, setuptools.
 
 **Spec:** `docs/specs/2026-12-02-asusrouter-mcp-design.md`. Read it with this plan; section numbers below refer to it.
 
@@ -16,7 +16,7 @@
 
 - Package `mcp-server-asusrouter`, module `asusrouter_mcp`, console script `mcp-server-asusrouter`, tool prefix `asusrouter_`, env prefix `ASUSROUTER_`.
 - `requires-python = ">=3.12"`; CI matrix `["3.12", "3.13", "3.14"]`.
-- Dependencies: `mcp>=2.3,<3`, `asusrouter>=1.21.3,<1.22`, `aiohttp>=3.10,<4`, `typing_extensions>=4.7`, `pyjwt[crypto]>=2.10`, `uvicorn>=0.31`. Dev: `pytest>=8`, `anyio>=4`, `ruff>=0.6`, `mypy>=1.11`, `httpx2`.
+- Dependencies: `mcp>=2.3,<3`, `asusrouter>=2.0.2,<2.1`, `aiohttp>=3.14.1,<4`, `xmltodict>=1.0.4`, `typing_extensions>=4.7`, `pyjwt[crypto]>=2.10`, `uvicorn>=0.31`. Dev: `pytest>=8`, `anyio>=4`, `ruff>=0.6`, `mypy>=1.11`, `httpx2`.
 - ruff `select = ["E","W","F","I","UP","B","SIM"]`, `line-length = 120`; `mypy --strict` clean on `src/`.
 - MIT license; author "Nicholas E. Andrade"; commits as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 - Every `import asusrouter...` lives in `src/asusrouter_mcp/parse.py` and nowhere else (a test enforces it).
@@ -150,7 +150,7 @@ Done when: CI green on all jobs including `shared-drift`.
   - `sim.fake_router.FakeRouter`: aiohttp `web.Application` factory with knobs `username`, `password`, `responses: dict[str, str]` (endpoint or `appGet.cgi` hook key to body), `fail_login_with: int | None`, `lock_seconds: int`, `expire_token_after: int | None` (requests), `expired_mode: Literal["json","html"]`; records every request (`requests: list[tuple[str, str]]`).
   - `doctor.async_run_doctor(config: Config, *, check_login: bool, out: TextIO) -> int`: prints the fingerprint, compares with the pin, optionally logs in and out; exit 0 only when all checks pass.
 
-Login exchange (match the library, spec 5.2): `POST login.cgi` with body `login_authorization=<base64 "user:pass">` and header `user-agent: asusrouter--DUTUtil-`; success is JSON with `asus_token`, sent afterwards as `cookie: asus_token=<token>` with the same user-agent. Reads use the HTTP method the library uses for that endpoint (mirror `asusrouter.modules.endpoint.get_request_type` as a constant in `client.py` and assert equality in a parse-side compat test in Task 3). Error mapping from JSON `error_status`: 2 and 8 expired, 3 `CredentialsRefused`, 7 `LockedOut(remaining_lock_time)`, 10 `CaptchaRequired`, 11 `ResetRequired`. An HTML body where JSON was expected on an authenticated read means expired. Back-off and stop rules: spec 5.4 exactly (30 s doubling to 900 s, jitter, permanent stop on 3, 10, 11, lockout waits `remaining_lock_time`), plus a shared `ratelimit` bucket of 6 logins per hour.
+Login exchange (match the library, spec 5.2): `POST login.cgi` with body `login_authorization=<base64 "user:pass">` and header `user-agent: asusrouter--DUTUtil-`; success is JSON with `asus_token`, sent afterwards as `cookie: asus_token=<token>` with the same user-agent. Reads use the HTTP method the library uses for that endpoint (mirror `asusrouter.modules.endpoint.get_endpoint_request_type` as a constant in `client.py` and assert equality in a parse-side compat test in Task 3). Error mapping from JSON `error_status`: 2 and 8 expired, 3 `CredentialsRefused`, 7 `LockedOut(remaining_lock_time)`, 10 `CaptchaRequired`, 11 `ResetRequired`. An HTML body where JSON was expected on an authenticated read means expired. Back-off and stop rules: spec 5.4 exactly (30 s doubling to 900 s, jitter, permanent stop on 3, 10, 11, lockout waits `remaining_lock_time`), plus a shared `ratelimit` bucket of 6 logins per hour.
 
 - [ ] **Step 1: Write failing tests** (fake router and fake clock; no real sockets beyond localhost)
 
@@ -202,9 +202,9 @@ Done when: CI green; `mcp-server-asusrouter doctor` works against the fake route
   - `parse.parse_update_clients(text: str) -> dict[str, dict[str, Any]]`: uppercase MAC -> raw record from `fromNetworkmapd[0]`, non-MAC keys dropped.
   - `parse.parse_port_status(text: str) -> dict[str, dict[str, dict[str, Any]]]`: node MAC -> port id -> fields.
   - `parse.parse_firmware(text: str) -> dict[str, Any]`, `parse.parse_devicemap(text: str) -> dict[str, Any]`, `parse.parse_hook(text: str) -> dict[str, Any]`.
-  - Every parser: library reader via `asusrouter.modules.endpoint.read`, then `strip_secrets`; any exception becomes `ParseFailed(endpoint)` with no body in the message.
+  - Every parser: library reader via `asusrouter.modules.endpoint.get_endpoint_reader` (a local reader in `parse.py` for `update_clients.asp` and `ajax_status.xml`, spec 5.3), then `strip_secrets`; any exception becomes `ParseFailed(endpoint)` with no body in the message.
   - `parse.strip_secrets(obj: T) -> T`: recursive, drops keys matching `SECRET_KEY`.
-  - `parse.LIBRARY_REQUEST_TYPES: Mapping[str, str]` (from `get_request_type`) for Task 2's compat test.
+  - `parse.LIBRARY_REQUEST_TYPES: Mapping[str, str]` (from `get_endpoint_request_type`) for Task 2's compat test.
   - `derive.Band = Literal["2.4GHz","5GHz","6GHz"]`; `band_from_nband(value: str) -> Band | None` (`"2"` 2.4, `"1"` 5, `"4"` 6, else None; AR-003); `band_from_connection_key(key: str) -> Band | None` (`2G_*`, `5G_*`, `6G_*`; `wired_mac` None).
   - `derive.NameSource = Literal["nickname","dhcp","vendor","mac"]`; `name_and_source(record: Mapping[str, Any], mac: str) -> tuple[str, NameSource]` (spec 6 precedence).
   - `derive.is_guest(record: Mapping[str, Any]) -> bool`: `isGN == "1"` (AR-004).

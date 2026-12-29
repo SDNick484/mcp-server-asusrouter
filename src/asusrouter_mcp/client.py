@@ -74,8 +74,8 @@ LOGIN: Final = "login.cgi"
 LOGOUT: Final = "Logout.asp"
 HOOK: Final = "appGet.cgi"
 
-# The HTTP method the library uses for each endpoint: asusrouter.modules.endpoint.get_request_type (POST unless
-# ENDPOINT_FORCE_REQUEST says otherwise), as of 1.21.3. A parse-side test (Task 3) checks this against the library.
+# The HTTP method the library uses for each endpoint: asusrouter.modules.endpoint.get_endpoint_request_type (POST
+# unless the endpoint's metadata says otherwise), as of 2.0.2. A parse-side test checks this against the library.
 REQUEST_METHODS: Final[Mapping[str, str]] = MappingProxyType(
     {endpoint: "GET" if endpoint == "get_port_status.cgi" else "POST" for endpoint in sorted(READ_ENDPOINTS)}
 )

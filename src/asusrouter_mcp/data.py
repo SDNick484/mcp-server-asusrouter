@@ -68,7 +68,8 @@ SOURCES: Final[Mapping[str, Source]] = MappingProxyType(
         "port_status": Source("get_port_status.cgi", MappingProxyType({"node_mac": "all"}), parse_port_status),
         "firmware": Source("detect_firmware.asp", MappingProxyType({}), parse_firmware),
         "devicemap": Source("ajax_status.xml", MappingProxyType({}), parse_devicemap),
-        # The library's arguments for these hooks (asusrouter.modules.data_finder, 1.21.3).
+        # The library's arguments for these hooks (asusrouter 2.0.2, modules.system_status.legacy and
+        # modules.traffic.interface.source).
         "hook_main": Source(
             HOOK, (("cpu_usage", "appobj"), ("memory_usage", "appobj"), ("netdev", "appobj")), parse_hook
         ),

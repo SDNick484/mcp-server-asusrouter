@@ -83,7 +83,7 @@ async def test_plain_endpoint_is_a_post_with_no_body(fake, client):
 
 
 def test_request_methods_mirror_the_library_for_every_read_endpoint():
-    # Task 3 adds the parse-side check against asusrouter.modules.endpoint.get_request_type itself.
+    # Task 3 adds the parse-side check against asusrouter.modules.endpoint.get_endpoint_request_type itself.
     assert set(REQUEST_METHODS) == READ_ENDPOINTS
     assert {e for e, m in REQUEST_METHODS.items() if m == "GET"} == {"get_port_status.cgi"}
     assert set(REQUEST_METHODS.values()) == {"GET", "POST"}
