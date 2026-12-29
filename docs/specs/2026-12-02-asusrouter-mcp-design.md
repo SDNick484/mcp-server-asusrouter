@@ -58,7 +58,7 @@ Never, at any version: firmware flash, factory reset, AiMesh rebuild or node rem
 
 - Python `>=3.12`, CI matrix 3.12, 3.13, 3.14. ruff `E,W,F,I,UP,B,SIM`, line length 120, mypy clean.
 - MIT license. Author "Nicholas E. Andrade".
-- `mcp>=2.3,<3`; `asusrouter>=1.21.3,<1.22` (parsers only, section 5.3); `aiohttp` bounded to the range the library accepts.
+- `mcp>=2.3,<3`; `asusrouter>=2.0.2,<2.1` (parsers only, section 5.3); `aiohttp` bounded to the range the library accepts.
 - Shared code from `SDNick484/mcp-server-shared` via `scripts/sync_shared.py` and `shared.lock`, all modules taken (no `exclude`). Synced copies are never hand-edited.
 - Every tool carries MCP annotations (the shared `READ_ONLY` preset in v1) and a `@tier(...)`.
 - Placeholders only in tracked files: `192.0.2.1`, `router.example.com`, `node-1`, `AA:BB:CC:00:00:01`, `203.0.113.x` for WAN.
@@ -155,9 +155,9 @@ Deny rule, enforced by a test over the allowlist and at runtime in `parse.py`: a
 
 ### 5.3 Parsing
 
-`parse.py` passes raw response text to the library's endpoint readers (`asusrouter.modules.endpoint.read(endpoint, content)`, which dispatches to the per-endpoint `read` functions such as `onboarding`, `update_clients`, and `devicemap`), then applies the deny rule. Where the library's `process_*` helpers are pure and correct (for example CPU and RAM), the builder may call them; where they are wrong on current firmware (client guest flag, band labels), `derive.py` works from the raw dicts instead. It returns plain dicts. It does not construct `AsusRouter`, `Connection`, or the typed client objects. A reader failure becomes a typed `ParseError` naming the endpoint, with no response body in the message.
+`parse.py` passes raw response text to a reader for that endpoint, then applies the deny rule. For `ajax_onboarding.asp`, `get_port_status.cgi`, `detect_firmware.asp`, and `appGet.cgi` the reader is the library's (`asusrouter.modules.endpoint.get_endpoint_reader(endpoint)`). asusrouter 2.x has no reader for `update_clients.asp` or `ajax_status.xml`, so `parse.py` owns those two, following the 1.21 readers (the second on `xmltodict`, with entity expansion refused); golden files generated from the 1.21 readers hold their output on both fixture sets. Where the library's `process_*` helpers are pure and correct (for example CPU and RAM), the builder may call them; where they are wrong on current firmware (client guest flag, band labels), `derive.py` works from the raw dicts instead. It returns plain dicts. It does not construct `AsusRouter`, `Connection`, or the typed client objects. A reader failure becomes a typed `ParseError` naming the endpoint, with no response body in the message.
 
-Depending on reader functions is a coupling to library internals; the `<1.22` bound plus fixture tests are the guard, and a new minor version moves the bound only when the fixture suite passes on it.
+Depending on reader functions is a coupling to library internals; the `<2.1` bound plus fixture tests are the guard, and a new minor version moves the bound only when the fixture suite passes on it.
 
 ### 5.4 Session, back-off, and cache
 
