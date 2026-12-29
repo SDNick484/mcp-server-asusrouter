@@ -28,7 +28,13 @@ READ_ENDPOINTS: frozenset[str] = frozenset(
 )
 
 # Hook functions allowed inside an appGet.cgi request. Uptime comes from devicemap's boot time, not a hook.
-READ_HOOKS: frozenset[str] = frozenset({"nvram_get", "cpu_usage", "memory_usage", "netdev", "get_wan_unit"})
+# get_clientlist is the client list for firmware whose update_clients.asp carries none (spec section 5.2).
+READ_HOOKS: frozenset[str] = frozenset(
+    {"nvram_get", "cpu_usage", "memory_usage", "netdev", "get_wan_unit", "get_clientlist"}
+)
+
+# Hook functions that take no argument, so one is refused.
+_BARE_HOOKS: frozenset[str] = frozenset({"get_clientlist"})
 
 # Never requested, and dropped from any parsed response before it reaches the cache (parse.py).
 SECRET_KEY: re.Pattern[str] = re.compile(
@@ -99,8 +105,8 @@ def check_request(endpoint: str, hook_calls: Sequence[tuple[str, str]] = ()) -> 
 
     ``endpoint`` must be in ``READ_ENDPOINTS``. Hook calls, ``(function, argument)`` pairs, are only
     allowed on ``appGet.cgi``; every function must be in ``READ_HOOKS``, every argument a bare
-    identifier, and every ``nvram_get`` key in ``READ_NVRAM_KEYS`` (which the deny rule keeps clear of
-    secrets). One bad call refuses the whole request.
+    identifier (and empty for ``get_clientlist``), and every ``nvram_get`` key in ``READ_NVRAM_KEYS``
+    (which the deny rule keeps clear of secrets). One bad call refuses the whole request.
     """
     if endpoint not in READ_ENDPOINTS:
         raise NotAllowed(endpoint)
@@ -109,6 +115,8 @@ def check_request(endpoint: str, hook_calls: Sequence[tuple[str, str]] = ()) -> 
     for function, argument in hook_calls:
         if function not in READ_HOOKS:
             raise _refuse_hook(endpoint, f"hook function {function[:40]!r} is not on the read allowlist")
+        if argument and function in _BARE_HOOKS:
+            raise _refuse_hook(endpoint, f"{function} takes no argument")
         if not _SAFE_TOKEN.fullmatch(argument):
             raise _refuse_hook(endpoint, f"an argument to {function} is not a plain identifier")
         if function == "nvram_get" and (argument not in READ_NVRAM_KEYS or SECRET_KEY.search(argument)):

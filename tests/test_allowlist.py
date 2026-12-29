@@ -51,7 +51,7 @@ def test_the_documented_endpoints_and_hooks_exactly():
         "ajax_status.xml",
         "appGet.cgi",
     }
-    assert set(READ_HOOKS) == {"nvram_get", "cpu_usage", "memory_usage", "netdev", "get_wan_unit"}
+    assert set(READ_HOOKS) == {"nvram_get", "cpu_usage", "memory_usage", "netdev", "get_wan_unit", "get_clientlist"}
 
 
 @pytest.mark.parametrize("endpoint", sorted(READ_ENDPOINTS))
@@ -101,6 +101,25 @@ def test_hook_arguments_cannot_smuggle_a_second_call(arg):
         check_request("appGet.cgi", [("cpu_usage", arg)])
     with pytest.raises(NotAllowed):
         build_hook([("cpu_usage", arg)])
+
+
+def test_the_client_list_hook_is_allowed_bare_only():
+    """Spec 5.2: ``get_clientlist`` takes no argument, so any argument is refused, a well-formed one included."""
+    check_request("appGet.cgi", [("get_clientlist", "")])
+    assert build_hook([("get_clientlist", "")]) == "hook=get_clientlist()"
+    for argument in ("appobj", "0", "AABBCC000001", "x;y"):
+        with pytest.raises(NotAllowed):
+            check_request("appGet.cgi", [("get_clientlist", argument)])
+        with pytest.raises(NotAllowed):
+            build_hook([("get_clientlist", argument)])
+
+
+@pytest.mark.parametrize(
+    "hook", ["get_clientlist_from_json_database", "get_cfg_clientlist", "get_allclientlist", "Get_Clientlist"]
+)
+def test_the_neighbouring_client_hooks_are_not_allowed(hook):
+    with pytest.raises(NotAllowed):
+        check_request("appGet.cgi", [(hook, "")])
 
 
 def test_one_bad_call_refuses_the_whole_request():
